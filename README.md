@@ -176,6 +176,10 @@ PYTHONPATH=src pytest --cov=src/tokstance --cov-report=xml
 4. Relatório no Codecov: [https://codecov.io/gh/gustavofcunha/tokstance](https://codecov.io/gh/gustavofcunha/tokstance)
 5. Vídeo de apresentação no YouTube: [https://youtu.be/z9VkcT7AKpI](https://youtu.be/z9VkcT7AKpI)
 
+> [!NOTE]
+> **Observação sobre a hospedagem da máquina virtual:**  
+> No vídeo de apresentação gravado para a disciplina, menciono que a aplicação estava hospedada no Google Cloud Platform (GCP). No entanto, como o período de testes gratuitos do GCP não iria durar até o encerramento do semestre letivo, migrei a máquina virtual para o **Microsoft Azure** utilizando a conta de estudante (com US$ 538 em créditos). Essa migração garante alta disponibilidade e funcionamento ininterrupto 24/7 até o final do semestre, mantendo o mesmo domínio público oficial: [https://tokstance.duckdns.org](https://tokstance.duckdns.org).
+
 ### Credenciais para acesso em produção:
 
 | Usuário | Senha | Perfil no sistema |
