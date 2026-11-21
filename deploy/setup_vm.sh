@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#configuracao automatizada da vm gcp compute engine para o tokstance
+#configuracao automatizada da vm em nuvem para o tokstance
 set -euo pipefail
 
 DOMAIN="${1:-tokstance.duckdns.org}"
@@ -11,45 +11,63 @@ echo "=========================================================="
 
 #atualizar pacotes do sistema
 sudo apt-get update -y
-sudo apt-get install -y \
-    python3 \
-    python3-pip \
-    python3-venv \
-    git \
-    sqlite3 \
-    curl \
-    nginx \
-    certbot \
-    python3-certbot-nginx \
-    ca-certificates \
-    libnspr4 \
-    libnss3 \
-    libatk1.0-0 \
-    libatk-bridge2.0-0 \
-    libcups2 \
-    libdrm2 \
-    libxkbcommon0 \
-    libxcomposite1 \
-    libxdamage1 \
-    libxfixes3 \
-    libxrandr2 \
-    libgbm1 \
-    libpango-1.0-0 \
-    libcairo2 \
-    libasound2
+
+PKGS=(
+    python3
+    python3-pip
+    python3-venv
+    git
+    sqlite3
+    curl
+    nginx
+    certbot
+    python3-certbot-nginx
+    ca-certificates
+    libnspr4
+    libnss3
+    libdrm2
+    libxkbcommon0
+    libxcomposite1
+    libxdamage1
+    libxfixes3
+    libxrandr2
+    libgbm1
+    libpango-1.0-0
+    libcairo2
+)
+
+# Compatibilidade Ubuntu 20.04/22.04 e 24.04 (t64 transition)
+tem_candidato() {
+    apt-cache policy "$1" 2>/dev/null | grep -E "Candidate: .+" | grep -vq "Candidate: (none)"
+}
+
+for pkg in libatk1.0-0 libatk1.0-0t64 libatk-bridge2.0-0 libatk-bridge2.0-0t64 libcups2 libcups2t64 libasound2 libasound2t64; do
+    if tem_candidato "$pkg"; then
+        PKGS+=("$pkg")
+    fi
+done
+
+sudo apt-get install -y "${PKGS[@]}"
 
 #diretorio da aplicacao
 APP_DIR="/opt/tokstance"
 REPO_URL="https://github.com/gustavofcunha/tokstance.git"
+CURRENT_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [ ! -d "$APP_DIR" ]; then
-    echo "Clonando repositorio em $APP_DIR..."
-    sudo git clone "$REPO_URL" "$APP_DIR"
-    sudo chown -R "$USER:$USER" "$APP_DIR"
+    if [ -d "$CURRENT_SCRIPT_DIR" ] && [ -f "$CURRENT_SCRIPT_DIR/requirements.txt" ]; then
+        echo "Copiando repositorio local de $CURRENT_SCRIPT_DIR para $APP_DIR..."
+        sudo cp -a "$CURRENT_SCRIPT_DIR" "$APP_DIR"
+        sudo chown -R "$USER:$USER" "$APP_DIR"
+    else
+        echo "Clonando repositorio em $APP_DIR..."
+        sudo git clone "$REPO_URL" "$APP_DIR"
+        sudo chown -R "$USER:$USER" "$APP_DIR"
+    fi
 else
     echo "Atualizando repositorio existente em $APP_DIR..."
     cd "$APP_DIR"
-    git fetch origin
+    git fetch origin || true
     git checkout main || true
     git pull origin main || true
 fi
@@ -88,10 +106,16 @@ sudo systemctl restart tokstance.service
 #configurar nginx como reverse proxy
 echo "Configurando Nginx como proxy reverso para a porta 7860..."
 cat << 'EOF' | sudo tee /etc/nginx/sites-available/tokstance
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+# Bloco especifico para o dominio com suporte a SSL / Certbot
 server {
     listen 80;
     listen [::]:80;
-    server_name __DOMAIN__ _;
+    server_name __DOMAIN__;
 
     client_max_body_size 50M;
 
@@ -99,7 +123,28 @@ server {
         proxy_pass http://127.0.0.1:7860;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 86400;
+    }
+}
+
+# Bloco para acesso direto via IP publico da VM
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+
+    client_max_body_size 50M;
+
+    location / {
+        proxy_pass http://127.0.0.1:7860;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -143,6 +188,6 @@ if [ "$HTTPS_HABILITADO" = true ]; then
 else
     echo "APLICACAO PUBLICADA (HTTP):"
     echo "👉 http://$DOMAIN"
-    echo "   (ou http://$(curl -s -m 3 https://api.ipify.org 2>/dev/null || echo '34.56.250.144'))"
+    echo "   (ou http://$(curl -s -m 3 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}'))"
 fi
 echo "=========================================================="

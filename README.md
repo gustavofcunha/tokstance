@@ -93,7 +93,7 @@ Estruturei o projeto separando domínio, serviços, banco de dados e interface v
 - SQLite 3 com modo WAL ativado e verificação de chaves estrangeiras
 - bcrypt para hash de senhas
 - pandas para manipulação de tabelas e cálculo das matrizes
-- Google Cloud Platform (Compute Engine) para hospedagem da máquina virtual e deploy em nuvem, com endereço IP externo estático para garantir persistência
+- Microsoft Azure (Virtual Machines) para hospedagem da máquina virtual e deploy em nuvem, com endereço IP público para garantir persistência
 - DuckDNS para personalização gratuita do domínio apontando para a máquina virtual
 - Nginx atuando como proxy reverso nas portas 80 e 443, com suporte a WebSockets
 - Certbot para emissão e renovação automática do certificado SSL gratuito (Let's Encrypt)
