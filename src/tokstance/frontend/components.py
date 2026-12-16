@@ -632,8 +632,8 @@ def renderizar_analise_modalidade_expressao_html(
         )
         pct_complexo = (nao_explicito / total_exp) * 100.0
         header_exp_badge = (
-            f"<span class='insight-pill-highlight' title='Proporção de vídeos implícitos, irônicos ou ambíguos'>"
-            f"Casos não literais/ambíguos: <strong>{pct_complexo:.0f}%</strong> ({nao_explicito}/{total_exp})</span>"
+            f"<span class='insight-pill-highlight' title='Proporção de vídeos implícitos, irônicos ou sem posicionamento claro'>"
+            f"Casos não explícitos: <strong>{pct_complexo:.0f}%</strong> ({nao_explicito}/{total_exp})</span>"
         )
         barras_exp_html = "".join(
             f"<div class='insight-bar-row insight-bar-row-wide'>"
@@ -716,7 +716,7 @@ def renderizar_analise_modalidade_expressao_html(
                 f"<div>"
                 f"<span class='section-eyebrow'>Cruzamento analítico · Pesquisa multimodal</span>"
                 f"<h3>Modalidade Influente × Forma de Expressão</h3>"
-                f"<p class='metric-note'>Relaciona qual canal de mídia foi decisivo em casos explícitos, implícitos, irônicos/sarcásticos e ambíguos ({total_pares} anotações completas).</p>"
+                f"<p class='metric-note'>Relaciona qual canal de mídia foi decisivo em casos explícitos, implícitos, irônicos/sarcásticos ou sem posicionamento claro ({total_pares} anotações completas).</p>"
                 f"</div>"
                 f"</div>"
                 f"<div class='disagreement-table-wrapper'>"
@@ -753,7 +753,7 @@ def renderizar_analise_modalidade_expressao_html(
                     </div>
                     {header_exp_badge}
                 </div>
-                <p class='metric-note'>Mapeia a complexidade retórica do acervo (explícito vs. implícito, irônico/sarcástico e ambíguo).</p>
+                <p class='metric-note'>Mapeia a complexidade retórica do acervo (explícito vs. implícito, irônico/sarcástico ou sem posicionamento claro).</p>
                 {barras_exp_html}
                 {resumo_exp_rodape}
             </section>

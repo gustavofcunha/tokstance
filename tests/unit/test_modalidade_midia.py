@@ -447,6 +447,8 @@ def test_dashboard_admin_renderiza_visualizacoes_modalidade_e_forma_expressao() 
     assert "Tempo mediano por forma de expressão" in html_secao
     assert "Texto na tela do vídeo" in html_secao
     assert "Irônico ou sarcástico" in html_secao
+    assert "Sem posicionamento claro ou neutro" in OPCOES_FORMA_EXPRESSAO
+    assert "Sem posicionamento claro ou neutro" in html_secao
     assert "Vídeo não relacionado ao target" in OPCOES_FORMA_EXPRESSAO
     assert "Vídeo não relacionado ao target" in html_secao
 

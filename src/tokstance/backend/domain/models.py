@@ -93,7 +93,7 @@ OPCOES_FORMA_EXPRESSAO = (
     "Explícito e direto",
     "Implícito / indireto",
     "Irônico ou sarcástico",
-    "Ambíguo / misto (dois lados)",
+    "Sem posicionamento claro ou neutro",
     "Vídeo não relacionado ao target",
 )
 
