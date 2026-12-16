@@ -110,11 +110,11 @@ def test_persistencia_modalidade_e_forma_expressao_sqlite_diario_e_csv(tmp_path:
         posicao="A Favor",
         tempo_analise_segundos=18.5,
         modalidade_influente="Texto na tela do vídeo",
-        forma_expressao="Irônico, sarcático ou humorístico",
+        forma_expressao="Irônico, sarcástico ou humorístico",
     )
     assert res["anotacao_salva"]["stance"] == "A Favor"
     assert res["anotacao_salva"]["modalidade_influente"] == "Texto na tela do vídeo"
-    assert res["anotacao_salva"]["forma_expressao"] == "Irônico, sarcático ou humorístico"
+    assert res["anotacao_salva"]["forma_expressao"] == "Irônico, sarcástico ou humorístico"
 
     # Valida rejeicao de modalidade e forma de expressao invalidas
     aid_2 = res["estado_fila"]["video_atual"]["assignment_id"]
@@ -146,12 +146,12 @@ def test_persistencia_modalidade_e_forma_expressao_sqlite_diario_e_csv(tmp_path:
     assert "forma_expressao" in df_csv.columns
     assert df_csv.loc[0, "stance"] == "A Favor"
     assert df_csv.loc[0, "modalidade_influente"] == "Texto na tela do vídeo"
-    assert df_csv.loc[0, "forma_expressao"] == "Irônico, sarcático ou humorístico"
+    assert df_csv.loc[0, "forma_expressao"] == "Irônico, sarcástico ou humorístico"
 
     # Verifica leitura via ler_resultados (incluindo retrocompatibilidade com CSV legado sem as novas colunas)
     df_lido = ler_resultados(caminhos.arquivo_resultados)
     assert df_lido.loc[0, "modalidade_influente"] == "Texto na tela do vídeo"
-    assert df_lido.loc[0, "forma_expressao"] == "Irônico, sarcático ou humorístico"
+    assert df_lido.loc[0, "forma_expressao"] == "Irônico, sarcástico ou humorístico"
 
     csv_legado = tmp_path / "legado.csv"
     df_csv.drop(columns=["modalidade_influente", "forma_expressao"]).to_csv(csv_legado, index=False)
@@ -165,7 +165,7 @@ def test_persistencia_modalidade_e_forma_expressao_sqlite_diario_e_csv(tmp_path:
     consolidado = banco.diario_anotacoes.ler_registros_consolidados()
     chave = f"{t_id}:{aid_1}"
     assert consolidado[chave]["modalidade_influente"] == "Texto na tela do vídeo"
-    assert consolidado[chave]["forma_expressao"] == "Irônico, sarcático ou humorístico"
+    assert consolidado[chave]["forma_expressao"] == "Irônico, sarcástico ou humorístico"
 
     banco.executar("DELETE FROM anotacoes WHERE tarefa_id = ?;", (t_id,))
     assert repo_e.carregar_anotacoes_tarefa_df(t_id).empty
@@ -173,7 +173,7 @@ def test_persistencia_modalidade_e_forma_expressao_sqlite_diario_e_csv(tmp_path:
     assert reconstruidos == 1
     df_apos = repo_e.carregar_anotacoes_tarefa_df(t_id)
     assert df_apos.loc[0, "modalidade_influente"] == "Texto na tela do vídeo"
-    assert df_apos.loc[0, "forma_expressao"] == "Irônico, sarcático ou humorístico"
+    assert df_apos.loc[0, "forma_expressao"] == "Irônico, sarcástico ou humorístico"
 
 
 @pytest.mark.unit
@@ -329,7 +329,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     assert "posicionamento é expresso" in res_vazia_exp[4].lower()
 
     # Finaliza P3 -> salva no SQLite, dispara animacao de transicao + toast e avanca para o video 2
-    res_final = h["salvar_resposta_rotulador"]("Irônico, sarcático ou humorístico", res_p2_conf[-1])
+    res_final = h["salvar_resposta_rotulador"]("Irônico, sarcástico ou humorístico", res_p2_conf[-1])
     sessao_v2 = res_final[-1]
     assert sessao_v2["etapa_anotacao"] == "posicao"
     assert sessao_v2["assignment_id"] != aid_v1
@@ -344,7 +344,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     assert len(df_anot) == 1
     assert df_anot.loc[0, "stance"] == "Contra"
     assert df_anot.loc[0, "modalidade_influente"] == "Elementos visuais"
-    assert df_anot.loc[0, "forma_expressao"] == "Irônico, sarcático ou humorístico"
+    assert df_anot.loc[0, "forma_expressao"] == "Irônico, sarcástico ou humorístico"
 
 
 @pytest.mark.unit
@@ -440,7 +440,7 @@ def test_dashboard_admin_renderiza_visualizacoes_modalidade_e_forma_expressao() 
                 "video_duration": "20.0",
                 "assignment_id": "a2",
                 "modalidade_influente": "Áudio/transcrição do vídeo",
-                "forma_expressao": "Irônico, sarcático ou humorístico",
+                "forma_expressao": "Irônico, sarcástico ou humorístico",
             },
         ]
     )
@@ -450,11 +450,11 @@ def test_dashboard_admin_renderiza_visualizacoes_modalidade_e_forma_expressao() 
     assert "Modalidade Influente × Forma de Expressão" in html_secao
     assert "Tempo mediano por forma de expressão" in html_secao
     assert "Texto na tela do vídeo" in html_secao
-    assert "Irônico, sarcático ou humorístico" in html_secao
+    assert "Irônico, sarcástico ou humorístico" in html_secao
     assert OPCOES_FORMA_EXPRESSAO == (
         "Explícito e direto",
         "Implícito e indireto",
-        "Irônico, sarcático ou humorístico",
+        "Irônico, sarcástico ou humorístico",
         "Vídeo neutro ou sem posicionamento claro",
         "Vídeo não relacionado ao target",
     )
@@ -481,7 +481,7 @@ def test_dashboard_admin_renderiza_visualizacoes_modalidade_e_forma_expressao() 
     )
     assert "multimodal-insights-section" in html_dash
     assert "vote-meta-pill" in html_dash
-    assert "Irônico, sarcático ou humorístico" in html_dash
+    assert "Irônico, sarcástico ou humorístico" in html_dash
 
     # Verifica estado vazio sem erros e tarefa sem perguntas adicionais
     html_vazio = renderizar_analise_modalidade_expressao_html(pd.DataFrame())

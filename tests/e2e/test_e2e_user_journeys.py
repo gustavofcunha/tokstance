@@ -908,7 +908,7 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     controles.get_by_text("Pergunta 3/3").wait_for(timeout=10000)
     #assert quando P1 != "Vídeo não relacionado ao target", P3 omite essa alternativa
     assert "Vídeo não relacionado ao target" not in pagina_navegador.locator(".annotation-controls").inner_text()
-    pagina_navegador.locator(".annotation-controls label", has_text="Irônico, sarcático ou humorístico").click()
+    pagina_navegador.locator(".annotation-controls label", has_text="Irônico, sarcástico ou humorístico").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
     pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"1 de ")).wait_for(timeout=10000)
 
@@ -942,7 +942,7 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     assert linhas[0] == {
         "stance": "A Favor",
         "modalidade_influente": "Texto na tela do vídeo",
-        "forma_expressao": "Irônico, sarcático ou humorístico",
+        "forma_expressao": "Irônico, sarcástico ou humorístico",
     }
     assert linhas[1] == {"stance": "Não sei", "modalidade_influente": "", "forma_expressao": ""}
     assert linhas[2] == {"stance": "Vídeo não carregou", "modalidade_influente": "", "forma_expressao": ""}

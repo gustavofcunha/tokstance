@@ -94,7 +94,7 @@ PERGUNTA_FORMA_EXPRESSAO = "Como o posicionamento é expresso neste vídeo?"
 OPCOES_FORMA_EXPRESSAO = (
     "Explícito e direto",
     "Implícito e indireto",
-    "Irônico, sarcático ou humorístico",
+    "Irônico, sarcástico ou humorístico",
     "Vídeo neutro ou sem posicionamento claro",
     OPCAO_VIDEO_NAO_RELACIONADO,
 )
