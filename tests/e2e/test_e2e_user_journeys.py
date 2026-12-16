@@ -880,11 +880,16 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     ):
         assert alternativa in texto_controles
 
-    #verifica fonte legivel das alternativas de resposta (>= 15px)
+    #verifica dicas movidas para o rodape da coluna esquerda e ausencia do botao redundante de voltar
+    assert pagina_navegador.locator(".video-context-column .labeler-warning-stack").count() == 1
+    assert pagina_navegador.locator(".annotation-controls .labeler-warning-stack").count() == 0
+    assert pagina_navegador.get_by_role("button", name="← Voltar à pergunta anterior").count() == 0
+
+    #verifica fonte calibrada das alternativas de resposta (14px)
     radio_font_px = pagina_navegador.evaluate(
         "() => parseFloat(window.getComputedStyle(document.querySelector('.annotation-controls .wrap-radio label')).fontSize)"
     )
-    assert radio_font_px >= 15.0
+    assert 13.5 <= radio_font_px <= 15.0
 
     #act avanca para P3 (forma de expressao) com P1 e P2 recolhidas acima
     pagina_navegador.locator(".annotation-controls label", has_text="Texto na tela do vídeo").click()

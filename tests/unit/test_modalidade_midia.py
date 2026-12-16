@@ -262,7 +262,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     # Etapa 1 -> seleciona "A Favor" e avanca para Etapa 2 (modalidade) com Etapa 1 recolhida acima
     res_s1 = h["salvar_resposta_rotulador"]("A Favor", sessao)
     (
-        _vid_u, perg_s2, _pb_u, radio_s2, _toast, _ctrl, voltar_s2, erro_s2,
+        _vid_u, perg_s2, _pb_u, radio_s2, _toast, _ctrl, erro_s2,
         rev_antes_s2, rev_depois_s2, sessao_s2,
     ) = res_s1
     assert PERGUNTA_MODALIDADE_MIDIA in perg_s2
@@ -271,7 +271,6 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     assert "A Favor" in rev_antes_s2
     assert "tokstanceEditarEtapa('posicao')" in rev_antes_s2
     assert rev_depois_s2 == ""
-    assert voltar_s2["visible"] is True
     assert erro_s2["visible"] is False
     assert sessao_s2["etapa_anotacao"] == "modalidade"
     assert repo_e.carregar_anotacoes_tarefa_df(t_id).empty
@@ -283,7 +282,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     # Etapa 2 -> seleciona modalidade e avanca para Etapa 3 (forma de expressao) com Etapa 1 e 2 recolhidas acima
     res_s2 = h["salvar_resposta_rotulador"]("Áudio/transcrição do vídeo", sessao_s2)
     (
-        _vid_u, perg_s3, _pb_u, radio_s3, _toast, _ctrl, voltar_s3, erro_s3,
+        _vid_u, perg_s3, _pb_u, radio_s3, _toast, _ctrl, erro_s3,
         rev_antes_s3, rev_depois_s3, sessao_s3,
     ) = res_s2
     assert PERGUNTA_FORMA_EXPRESSAO in perg_s3
@@ -300,41 +299,42 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     # Clica em "Alterar" na Pergunta 1 estando na Pergunta 3 (com rascunho na P3):
     # Pergunta 1 expande com "A Favor", enquanto Pergunta 2 e 3 encolhem abaixo!
     res_edit_p1 = h["editar_etapa_rotulador"]("posicao:123", "Implícito / indireto", sessao_s3)
-    rev_antes_e1, perg_e1, radio_e1, rev_depois_e1, voltar_e1, erro_e1, sessao_e1 = res_edit_p1
+    rev_antes_e1, perg_e1, radio_e1, rev_depois_e1, erro_e1, sessao_e1 = res_edit_p1
     assert rev_antes_e1 == ""
     assert "Etapa 1/3" in perg_e1
     assert radio_e1["value"] == "A Favor"
     assert "Áudio/transcrição do vídeo" in rev_depois_e1
     assert "Implícito / indireto" in rev_depois_e1
-    assert voltar_e1["visible"] is False
     assert erro_e1["visible"] is True
     assert sessao_e1["etapa_anotacao"] == "posicao"
 
     # Altera P1 para "Contra" e avanca -> P2 expande ja pre-selecionada e P3 continua recolhida abaixo
     res_p1_alterada = h["salvar_resposta_rotulador"]("Contra", sessao_e1)
     assert res_p1_alterada[3]["value"] == "Áudio/transcrição do vídeo"
-    assert "Contra" in res_p1_alterada[8]
-    assert "Implícito / indireto" in res_p1_alterada[9]
+    assert "Contra" in res_p1_alterada[7]
+    assert "Implícito / indireto" in res_p1_alterada[8]
 
     # Confirma P2 -> P3 expande ja pre-selecionada com "Implícito / indireto"
     res_p2_conf = h["salvar_resposta_rotulador"]("Elementos visuais", res_p1_alterada[-1])
     assert res_p2_conf[3]["value"] == "Implícito / indireto"
-    assert "Contra" in res_p2_conf[8]
-    assert "Elementos visuais" in res_p2_conf[8]
+    assert "Contra" in res_p2_conf[7]
+    assert "Elementos visuais" in res_p2_conf[7]
 
     # Tenta salvar P3 sem selecao -> aviso
     res_vazia_exp = h["salvar_resposta_rotulador"]("", res_p2_conf[-1])
     assert "posicionamento é expresso" in res_vazia_exp[4].lower()
 
-    # Finaliza P3 -> salva no SQLite e avanca para o video 2 com estado limpo
+    # Finaliza P3 -> salva no SQLite, dispara animacao de transicao + toast e avanca para o video 2
     res_final = h["salvar_resposta_rotulador"]("Irônico ou sarcástico", res_p2_conf[-1])
     sessao_v2 = res_final[-1]
     assert sessao_v2["etapa_anotacao"] == "posicao"
     assert sessao_v2["assignment_id"] != aid_v1
+    assert "video-card-enter" in str(res_final[0])
+    assert "progress-new-video-pill" in str(res_final[2])
+    assert "próximo vídeo" in str(res_final[4]).lower()
+    assert res_final[7] == ""
     assert res_final[8] == ""
-    assert res_final[9] == ""
-    assert res_final[6]["visible"] is False
-    assert res_final[7]["visible"] is True
+    assert res_final[6]["visible"] is True
 
     df_anot = repo_e.carregar_anotacoes_tarefa_df(t_id)
     assert len(df_anot) == 1
@@ -404,8 +404,8 @@ def test_ui_pula_modalidade_e_expressao_para_nao_sei_video_nao_carregou_e_botao_
     sessao_3["start_time"] = time.time() - 15.0
     res_btn_erro = h["reportar_erro_rotulador"](sessao_3)
     assert res_btn_erro[-1]["etapa_anotacao"] == "posicao"
+    assert res_btn_erro[7] == ""
     assert res_btn_erro[8] == ""
-    assert res_btn_erro[9] == ""
 
 
 @pytest.mark.unit
@@ -477,11 +477,13 @@ def test_dashboard_admin_renderiza_visualizacoes_modalidade_e_forma_expressao() 
 
 @pytest.mark.unit
 def test_tipografia_tela_rotulacao_e_revisao_recolhida() -> None:
-    assert "font-size: 18px !important;" in APP_CSS
     assert "font-size: 16px !important;" in APP_CSS
+    assert "font-size: 14px !important;" in APP_CSS
     assert ".step-review-edit-btn" in APP_CSS
-    pb_html = generate_progress_bar(1, 10)
-    assert "font-size: 13.5px;" in pb_html
+    assert ".video-card.video-card-enter" in APP_CSS
+    pb_html = generate_progress_bar(1, 10, novo_video=True)
+    assert "font-size: 12px;" in pb_html
+    assert "progress-new-video-pill" in pb_html
     rev_html = renderizar_revisao_etapas_html([(1, "posicao", "Pergunta 1", "A Favor")])
     assert "Alterar" in rev_html
     assert "A Favor" in rev_html
