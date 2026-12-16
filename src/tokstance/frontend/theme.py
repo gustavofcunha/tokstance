@@ -167,6 +167,16 @@ JS_FORCAR_MODO_CLARO = """
         reiniciarAnimacaoToasts();
         configurarAtalhoEnter();
         configurarFuncoesDiscordancia();
+        if (!window.tokstanceEditarEtapa) {
+            window.tokstanceEditarEtapa = function(etapa) {
+                const el = document.querySelector('#tokstance_etapa_trigger textarea, #tokstance_etapa_trigger input');
+                if (el) {
+                    el.value = etapa + ':' + Date.now();
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            };
+        }
     }
 
     function configurarAtalhoEnter() {
@@ -1110,7 +1120,7 @@ APP_CSS = """
     }
     .workspace-header-title h2 {
         margin: 0 !important;
-        font-size: 20px !important;
+        font-size: 22px !important;
         font-weight: 800 !important;
         color: #0f172a !important;
     }
@@ -2765,9 +2775,9 @@ APP_CSS = """
         min-width: 160px !important;
         flex: 0 0 auto !important;
         width: auto !important;
-        height: 32px !important;
+        height: 36px !important;
         white-space: nowrap !important;
-        font-size: 13px !important;
+        font-size: 15px !important;
         font-weight: 700 !important;
     }
     .labeler-layout {
@@ -2850,7 +2860,7 @@ APP_CSS = """
         box-shadow: none !important;
         padding: 10px 14px !important;
         margin-bottom: 8px !important;
-        font-size: 14.5px !important;
+        font-size: 17px !important;
         color: #0f172a !important;
         flex: 0 0 auto !important;
         display: flex !important;
@@ -2913,8 +2923,8 @@ APP_CSS = """
         box-shadow: none !important;
         padding: 0 !important;
         margin: 0 !important;
-        font-size: 13px !important;
-        line-height: 1.5 !important;
+        font-size: 15.5px !important;
+        line-height: 1.55 !important;
         color: #334155 !important;
         overflow: visible !important;
         flex: 0 0 auto !important;
@@ -2931,15 +2941,15 @@ APP_CSS = """
         color: #64748b !important;
     }
     .metadata-title {
-        font-size: 13px !important;
+        font-size: 14.5px !important;
         font-weight: 700 !important;
         text-transform: uppercase !important;
         letter-spacing: 0.5px !important;
         color: #9c0014 !important;
-        margin-bottom: 4px !important;
+        margin-bottom: 5px !important;
     }
     .metadata-text {
-        font-size: 13px !important;
+        font-size: 15.5px !important;
         color: #1e293b !important;
         word-break: break-word !important;
     }
@@ -2979,15 +2989,15 @@ APP_CSS = """
         flex: 1 1 auto !important;
         width: auto !important;
         min-width: 380px !important;
-        max-width: 500px !important;
-        height: var(--altura-player) !important;
-        max-height: var(--altura-player) !important;
-        min-height: 560px !important;
+        max-width: 520px !important;
+        height: auto !important;
+        max-height: none !important;
+        min-height: var(--altura-player) !important;
         display: flex !important;
         flex-direction: column !important;
         flex-wrap: nowrap !important;
-        gap: 6px !important;
-        overflow-y: auto !important;
+        gap: 8px !important;
+        overflow: visible !important;
         scrollbar-width: thin !important;
         box-sizing: border-box !important;
     }
@@ -3016,20 +3026,20 @@ APP_CSS = """
         flex-direction: row !important;
         align-items: center !important;
         justify-content: space-between !important;
-        font-size: 12px !important;
+        font-size: 14.5px !important;
         gap: 6px !important;
         color: #64748b !important;
-        line-height: 1.3 !important;
+        line-height: 1.35 !important;
     }
     .labeler-info-badge strong {
         color: #0f172a !important;
-        font-size: 12.5px !important;
+        font-size: 15px !important;
         font-weight: 700 !important;
     }
     .labeler-info-badge .user-pill {
-        font-size: 11px !important;
-        padding: 2px 6px !important;
-        border-radius: 4px !important;
+        font-size: 13.5px !important;
+        padding: 3px 8px !important;
+        border-radius: 5px !important;
     }
     .annotation-controls {
         background: transparent !important;
@@ -3041,7 +3051,7 @@ APP_CSS = """
         display: flex !important;
         flex-direction: column !important;
         flex-wrap: nowrap !important;
-        gap: 6px !important;
+        gap: 8px !important;
         min-height: 0 !important;
         box-sizing: border-box !important;
         width: 100% !important;
@@ -3049,16 +3059,285 @@ APP_CSS = """
         margin: 0 !important;
     }
     .labeler-warning-stack {
-        font-size: 11px !important;
-        line-height: 1.4 !important;
+        font-size: 13px !important;
+        line-height: 1.45 !important;
         padding: 0 !important;
         margin-bottom: 4px !important;
-        gap: 3px !important;
+        gap: 4px !important;
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
         color: #64748b !important;
         flex: 0 0 auto !important;
+    }
+    /* Cartoes recolhidos de revisao das perguntas anteriores (estilo Refero / Stripe / Linear no tema TokStance) */
+    @keyframes stepReviewSlideIn {
+        from { opacity: 0; transform: translateY(-4px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .step-review-host,
+    .step-review-host .prose {
+        margin: 0 !important;
+        padding: 0 !important;
+        min-height: 0 !important;
+    }
+    .step-review-stack {
+        display: flex !important;
+        flex-direction: column !important;
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-left: 3px solid #9c0014 !important;
+        border-radius: 10px !important;
+        overflow: hidden !important;
+        margin-bottom: 4px !important;
+        animation: stepReviewSlideIn 0.2s ease-out !important;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+    }
+    .step-review-item {
+        display: flex !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+        padding: 9px 12px !important;
+        border-bottom: 1px solid #e2e8f0 !important;
+        background: #f8fafc !important;
+    }
+    .step-review-item:last-child {
+        border-bottom: none !important;
+    }
+    .step-review-check {
+        width: 20px !important;
+        height: 20px !important;
+        min-width: 20px !important;
+        border-radius: 999px !important;
+        background: #f0fdf4 !important;
+        border: 1px solid #bbf7d0 !important;
+        color: #16a34a !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin-top: 2px !important;
+    }
+    .step-review-body {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 4px !important;
+    }
+    .step-review-question {
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        color: #475569 !important;
+        line-height: 1.35 !important;
+        display: -webkit-box !important;
+        -webkit-line-clamp: 2 !important;
+        -webkit-box-orient: vertical !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    .step-review-answer-row {
+        display: flex !important;
+        align-items: center !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+    }
+    .step-review-answer-label {
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        color: #64748b !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.04em !important;
+    }
+    .step-review-answer-badge {
+        display: inline-flex !important;
+        align-items: center !important;
+        padding: 2px 10px !important;
+        border-radius: 999px !important;
+        background: #fff0f2 !important;
+        border: 1px solid #ffd6dc !important;
+        color: #9c0014 !important;
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+        line-height: 1.35 !important;
+    }
+    .step-review-edit-btn {
+        flex: 0 0 auto !important;
+        align-self: center !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+        padding: 5px 10px !important;
+        border-radius: 7px !important;
+        border: 1px solid #cbd5e1 !important;
+        background: #ffffff !important;
+        color: #334155 !important;
+        font-size: 12.5px !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        transition: all 0.15s ease !important;
+        white-space: nowrap !important;
+    }
+    .step-review-edit-btn:hover {
+        background: #fff0f2 !important;
+        border-color: #9c0014 !important;
+        color: #9c0014 !important;
+    }
+
+    /* Visualizacoes analiticas de Modalidade e Forma de Expressao no Console Admin */
+    .multimodal-insights-section {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 18px !important;
+        margin: 18px 0 !important;
+    }
+    .insight-pill-highlight {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+        padding: 4px 10px !important;
+        border-radius: 999px !important;
+        background: #fff0f2 !important;
+        border: 1px solid #ffd6dc !important;
+        color: #9c0014 !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        white-space: nowrap !important;
+    }
+    .insight-pill-highlight strong {
+        color: #7a0010 !important;
+        font-weight: 800 !important;
+    }
+    .insight-bar-row-wide span {
+        min-width: 175px !important;
+    }
+    .insight-bar-row-wide strong small {
+        font-weight: 600 !important;
+        color: #64748b !important;
+        font-size: 11.5px !important;
+    }
+    .multimodal-mini-footer {
+        margin-top: 12px !important;
+        padding-top: 10px !important;
+        border-top: 1px solid #e2e8f0 !important;
+        font-size: 12.5px !important;
+        color: #475569 !important;
+    }
+    .expression-time-strip {
+        margin-top: 12px !important;
+        padding-top: 10px !important;
+        border-top: 1px solid #e2e8f0 !important;
+    }
+    .expression-time-title {
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.04em !important;
+        color: #64748b !important;
+        margin-bottom: 6px !important;
+    }
+    .expression-time-grid {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+    @media (max-width: 900px) {
+        .expression-time-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+    }
+    .expression-time-chip {
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 8px !important;
+        padding: 6px 8px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 2px !important;
+    }
+    .expression-time-chip span {
+        font-size: 11px !important;
+        color: #64748b !important;
+        font-weight: 600 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    .expression-time-chip strong {
+        font-size: 14px !important;
+        color: #0f172a !important;
+        font-weight: 800 !important;
+    }
+    .multimodal-matrix-table th.th-matrix,
+    .multimodal-matrix-table td.td-matrix-cell,
+    .multimodal-matrix-table td.td-matrix-total {
+        text-align: center !important;
+        vertical-align: middle !important;
+    }
+    .multimodal-matrix-table td.td-matrix-cell small {
+        font-weight: 500 !important;
+        color: #64748b !important;
+    }
+    .multimodal-matrix-table tfoot td {
+        background: #f8fafc !important;
+        border-top: 2px solid #cbd5e1 !important;
+    }
+    .annotator-vote-card {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 4px !important;
+    }
+    .annotator-vote-extras {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 4px !important;
+        padding-left: 18px !important;
+    }
+    .vote-meta-pill {
+        display: inline-block !important;
+        padding: 1px 7px !important;
+        border-radius: 999px !important;
+        background: #f1f5f9 !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #334155 !important;
+        font-size: 11px !important;
+        font-weight: 600 !important;
+    }
+    .vote-meta-pill.expr {
+        background: #eef8fa !important;
+        border-color: #b8d8df !important;
+        color: #176b87 !important;
+    }
+    .step-indicator-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        margin-bottom: 4px !important;
+    }
+    .step-dots {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+    }
+    .step-dot {
+        width: 7px !important;
+        height: 7px !important;
+        border-radius: 999px !important;
+        background: #cbd5e1 !important;
+        display: inline-block !important;
+    }
+    .step-dot.done {
+        background: #16a34a !important;
+    }
+    .step-dot.active {
+        width: 18px !important;
+        background: #9c0014 !important;
+    }
+    .step-indicator-label {
+        font-size: 12.5px !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        color: #64748b !important;
     }
     .annotation-controls .prose {
         margin: 0 !important;
@@ -3068,7 +3347,7 @@ APP_CSS = """
     .annotation-controls .target-question {
         padding: 2px 0 6px 0 !important;
         margin-bottom: 2px !important;
-        font-size: 14.5px !important;
+        font-size: 18px !important;
         line-height: 1.4 !important;
         background: transparent !important;
         background-color: transparent !important;
@@ -3080,9 +3359,9 @@ APP_CSS = """
     .annotation-controls .target-question.target-transition {
         position: relative !important;
         overflow: hidden !important;
-        padding: 6px 12px !important;
+        padding: 8px 12px !important;
         margin-bottom: 6px !important;
-        font-size: 14.5px !important;
+        font-size: 18px !important;
         line-height: 1.4 !important;
         background: #fffafa !important;
         border: 1px solid #ffd6dc !important;
@@ -3146,39 +3425,75 @@ APP_CSS = """
         padding: 0 !important;
     }
     .annotation-controls .wrap-radio {
-        margin: 0 0 2px 0 !important;
+        margin: 0 0 4px 0 !important;
         padding: 0 !important;
         flex: 0 0 auto !important;
     }
     .annotation-controls .wrap-radio > div,
     .annotation-controls .wrap-radio fieldset {
-        gap: 2px !important;
+        gap: 6px !important;
         padding: 0 !important;
         margin: 0 !important;
         border: none !important;
     }
-    .annotation-controls .wrap-radio label {
-        padding: 4px 8px !important;
-        margin-bottom: 2px !important;
-        font-size: 12px !important;
-        font-weight: 500 !important;
-        border-radius: 6px !important;
-        min-height: 28px !important;
-        gap: 6px !important;
+    .annotation-controls .wrap-radio > span,
+    .annotation-controls .wrap-radio legend,
+    .annotation-controls .wrap-radio span[data-testid="block-info"] {
+        font-size: 14.5px !important;
+        font-weight: 700 !important;
+        color: #475569 !important;
+        margin-bottom: 6px !important;
+    }
+    .annotation-controls .wrap-radio label,
+    .annotation-controls .wrap-radio .wrap label {
+        padding: 10px 14px !important;
+        margin-bottom: 4px !important;
+        font-size: 16px !important;
+        font-weight: 600 !important;
+        line-height: 1.35 !important;
+        border-radius: 8px !important;
+        min-height: 44px !important;
+        gap: 10px !important;
+        border: 1px solid #cbd5e1 !important;
+        background: #ffffff !important;
     }
     .annotation-controls .wrap-radio label span,
     .annotation-controls .wrap-radio label div,
-    .annotation-controls .wrap-radio span {
-        font-weight: 500 !important;
-        font-size: 12px !important;
+    .annotation-controls .wrap-radio .wrap label span {
+        font-weight: 600 !important;
+        font-size: 16px !important;
+        line-height: 1.35 !important;
+        color: #0f172a !important;
+    }
+    .annotation-controls .wrap-radio label:has(input:checked) {
+        background: #fff0f2 !important;
+        border-color: #9c0014 !important;
+        box-shadow: inset 0 0 0 1px #9c0014 !important;
+    }
+    .annotation-controls .wrap-radio label:has(input:checked) span {
+        color: #9c0014 !important;
+        font-weight: 700 !important;
+    }
+    .annotation-controls .wrap-radio input[type="radio"] {
+        width: 19px !important;
+        height: 19px !important;
+        min-width: 19px !important;
     }
     .annotation-controls .ufmg-btn {
+        height: 42px !important;
+        min-height: 42px !important;
+        font-size: 15.5px !important;
+        font-weight: 700 !important;
+        margin: 4px 0 2px 0 !important;
+        padding: 0 14px !important;
+        flex: 0 0 auto !important;
+    }
+    .annotation-controls button.labeler-back-step-btn {
         height: 34px !important;
         min-height: 34px !important;
-        font-size: 13px !important;
-        font-weight: 700 !important;
-        margin: 3px 0 2px 0 !important;
-        padding: 0 10px !important;
+        font-size: 13.5px !important;
+        padding: 0 12px !important;
+        margin: 0 !important;
         flex: 0 0 auto !important;
     }
     .annotation-controls button.btn-icon-alerta {
@@ -3195,10 +3510,10 @@ APP_CSS = """
         transform: none !important;
     }
     .annotation-controls .error-btn {
-        height: 26px !important;
-        min-height: 26px !important;
-        font-size: 11px !important;
-        padding: 0 8px !important;
+        height: 34px !important;
+        min-height: 34px !important;
+        font-size: 13.5px !important;
+        padding: 0 12px !important;
         margin: 0 !important;
         flex: 0 0 auto !important;
     }

@@ -8,6 +8,10 @@ import gradio as gr
 import pandas as pd
 
 from tokstance.backend.domain.agreement import encontrar_anotacoes_rapidas
+from tokstance.backend.domain.models import (
+    OPCOES_FORMA_EXPRESSAO,
+    OPCOES_MODALIDADE_MIDIA,
+)
 
 
 def render_tiktok(url: str) -> str:
@@ -135,15 +139,79 @@ def generate_progress_bar(position: int, total: int) -> str:
     """Renderiza a barra de progresso visual com contador e percentual."""
     percent = int((position / total) * 100) if total > 0 else 100
     return f"""
-    <div style="width: 100%; margin: 2px 0 4px 0;">
-        <div style="width: 100%; background-color: #e2e8f0; border-radius: 4px; height: 6px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);">
+    <div style="width: 100%; margin: 2px 0 6px 0;">
+        <div style="width: 100%; background-color: #e2e8f0; border-radius: 4px; height: 7px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);">
             <div style="width: {percent}%; background-color: #9c0014; height: 100%; transition: width 0.4s ease;"></div>
         </div>
-        <div style="text-align: right; font-size: 11px; color: #475569; font-weight: 700; margin-top: 2px;">
+        <div style="text-align: right; font-size: 13.5px; color: #475569; font-weight: 700; margin-top: 4px;">
             {position} de {total} ({percent}%)
         </div>
     </div>
     """
+
+
+def renderizar_revisao_etapas_html(
+    etapas_concluidas: List[Tuple[int, str, str, str]],
+    titulo_aria: str = "Resumo das respostas anteriores",
+) -> str:
+    """Renderiza cartoes recolhidos de revisao com botao Alterar (estilo progressive disclosure accordion)."""
+    if not etapas_concluidas:
+        return ""
+    itens_html = []
+    for num_etapa, chave_etapa, pergunta_txt, resposta_txt in etapas_concluidas:
+        p_limpa = escape(str(pergunta_txt or "").strip())
+        r_limpa = escape(str(resposta_txt or "").strip())
+        chave_limpa = escape(str(chave_etapa or "").strip())
+        itens_html.append(
+            f"<div class='step-review-item' data-step='{chave_limpa}'>"
+            f"<span class='step-review-check' aria-hidden='true'>"
+            f"<svg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'/></svg>"
+            f"</span>"
+            f"<div class='step-review-body'>"
+            f"<div class='step-review-question' title='{p_limpa}'>{int(num_etapa)}. {p_limpa}</div>"
+            f"<div class='step-review-answer-row'>"
+            f"<span class='step-review-answer-label'>Resposta:</span>"
+            f"<span class='step-review-answer-badge'>{r_limpa}</span>"
+            f"</div>"
+            f"</div>"
+            f"<button type='button' class='step-review-edit-btn' "
+            f"aria-label='Alterar resposta da pergunta {int(num_etapa)}' "
+            f"onclick=\"window.tokstanceEditarEtapa('{chave_limpa}')\">"
+            f"<svg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20h9'/><path d='M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z'/></svg>"
+            f"Alterar</button>"
+            f"</div>"
+        )
+    return (
+        f"<div class='step-review-stack' role='region' aria-label='{escape(titulo_aria)}'>"
+        + "".join(itens_html)
+        + "</div>"
+    )
+
+
+def renderizar_pergunta_etapa_html(
+    texto_pergunta: str,
+    etapa_atual: int,
+    total_etapas: int = 3,
+    target_transition: bool = False,
+) -> str:
+    """Renderiza indicador discreto da etapa atual e o enunciado principal da pergunta ativa."""
+    pontos = []
+    for idx in range(1, total_etapas + 1):
+        if idx < etapa_atual:
+            classe = "step-dot done"
+        elif idx == etapa_atual:
+            classe = "step-dot active"
+        else:
+            classe = "step-dot"
+        pontos.append(f"<span class='{classe}'></span>")
+    transicao_classe = " target-transition" if target_transition else ""
+    return (
+        f"<div class='step-indicator-row'>"
+        f"<div class='step-dots' aria-hidden='true'>{''.join(pontos)}</div>"
+        f"<span class='step-indicator-label'>Etapa {etapa_atual}/{total_etapas}</span>"
+        f"</div>"
+        f"<div class='target-question{transicao_classe}'><strong>{texto_pergunta}</strong></div>"
+    )
 
 
 def video_outputs(
@@ -478,6 +546,215 @@ def admin_insights_html(
     """
 
 
+def renderizar_analise_modalidade_expressao_html(
+    results: Union[pd.DataFrame, List[Dict[str, Any]], None],
+) -> str:
+    """Renderiza visualizacoes analiticas de modalidade influente (P2), forma de expressao (P3) e cruzamento."""
+    df = _garantir_dataframe(results)
+    if df.empty:
+        return (
+            "<section class='multimodal-insights-section'>"
+            "<div class='dashboard-grid'>"
+            "<section class='dashboard-card'>"
+            "<div class='card-heading-block'><div><span class='section-eyebrow'>Análise multimodal · Pergunta 2</span>"
+            "<h3>Modalidade de mídia que mais influenciou</h3></div></div>"
+            "<p class='muted'>Ainda não há respostas de modalidade registradas nesta rodada.</p>"
+            "</section>"
+            "<section class='dashboard-card'>"
+            "<div class='card-heading-block'><div><span class='section-eyebrow'>Análise pragmática · Pergunta 3</span>"
+            "<h3>Como o posicionamento é expresso</h3></div></div>"
+            "<p class='muted'>Ainda não há respostas de forma de expressão registradas nesta rodada.</p>"
+            "</section>"
+            "</div>"
+            "</section>"
+        )
+
+    serie_mod = (
+        df["modalidade_influente"].astype(str).str.strip()
+        if "modalidade_influente" in df.columns
+        else pd.Series(dtype=str)
+    )
+    serie_mod_validas = serie_mod[serie_mod != ""]
+    total_mod = int(len(serie_mod_validas))
+    contagem_mod = serie_mod_validas.value_counts().to_dict() if total_mod > 0 else {}
+    max_mod = max(contagem_mod.values()) if contagem_mod else 1
+    paleta_mod = ["#9c0014", "#176b87", "#b56b00", "#4f6f52", "#626b73"]
+
+    if total_mod > 0:
+        mod_predominante, qtd_mod_pred = max(contagem_mod.items(), key=lambda kv: kv[1])
+        pct_mod_pred = (qtd_mod_pred / total_mod) * 100.0
+        header_mod_badge = (
+            f"<span class='insight-pill-highlight' title='Modalidade mais citada pelos rotuladores'>"
+            f"Predominante: <strong>{escape(mod_predominante)}</strong> ({pct_mod_pred:.0f}%)</span>"
+        )
+        barras_mod_html = "".join(
+            f"<div class='insight-bar-row insight-bar-row-wide'>"
+            f"<span>{escape(opc)}</span>"
+            f"<div class='insight-bar-track'><div class='insight-bar-fill' style='width:{(contagem_mod.get(opc, 0) / max_mod):.0%}; background:{paleta_mod[idx % len(paleta_mod)]}'></div></div>"
+            f"<strong>{contagem_mod.get(opc, 0)} <small>({(contagem_mod.get(opc, 0) / total_mod) * 100:.0f}%)</small></strong>"
+            f"</div>"
+            for idx, opc in enumerate(OPCOES_MODALIDADE_MIDIA)
+        )
+        resumo_mod_rodape = (
+            f"<div class='multimodal-mini-footer'>"
+            f"<span>Respostas de modalidade: <strong>{total_mod}</strong> de {len(df)} anotações</span>"
+            f"</div>"
+        )
+    else:
+        header_mod_badge = ""
+        barras_mod_html = "<p class='muted'>Nenhuma anotação com modalidade de mídia registrada ainda.</p>"
+        resumo_mod_rodape = ""
+
+    serie_exp = (
+        df["forma_expressao"].astype(str).str.strip()
+        if "forma_expressao" in df.columns
+        else pd.Series(dtype=str)
+    )
+    serie_exp_validas = serie_exp[serie_exp != ""]
+    total_exp = int(len(serie_exp_validas))
+    contagem_exp = serie_exp_validas.value_counts().to_dict() if total_exp > 0 else {}
+    max_exp = max(contagem_exp.values()) if contagem_exp else 1
+    paleta_exp = ["#176b87", "#b56b00", "#9c0014", "#704c8a"]
+
+    if total_exp > 0:
+        nao_explicito = sum(
+            contagem_exp.get(opc, 0)
+            for opc in OPCOES_FORMA_EXPRESSAO
+            if opc != "Explícito e direto"
+        )
+        pct_complexo = (nao_explicito / total_exp) * 100.0
+        header_exp_badge = (
+            f"<span class='insight-pill-highlight' title='Proporção de vídeos implícitos, irônicos ou ambíguos'>"
+            f"Casos não literais/ambíguos: <strong>{pct_complexo:.0f}%</strong> ({nao_explicito}/{total_exp})</span>"
+        )
+        barras_exp_html = "".join(
+            f"<div class='insight-bar-row insight-bar-row-wide'>"
+            f"<span>{escape(opc)}</span>"
+            f"<div class='insight-bar-track'><div class='insight-bar-fill' style='width:{(contagem_exp.get(opc, 0) / max_exp):.0%}; background:{paleta_exp[idx % len(paleta_exp)]}'></div></div>"
+            f"<strong>{contagem_exp.get(opc, 0)} <small>({(contagem_exp.get(opc, 0) / total_exp) * 100:.0f}%)</small></strong>"
+            f"</div>"
+            for idx, opc in enumerate(OPCOES_FORMA_EXPRESSAO)
+        )
+        # Tempo mediano de analise por forma de expressao
+        tempos_cards = []
+        if "tempo_analise_segundos" in df.columns:
+            df_tmp = df.copy()
+            df_tmp["_exp"] = serie_exp
+            df_tmp["_tempo"] = pd.to_numeric(df_tmp["tempo_analise_segundos"], errors="coerce")
+            for opc in OPCOES_FORMA_EXPRESSAO:
+                sub = df_tmp.loc[df_tmp["_exp"] == opc, "_tempo"].dropna()
+                med_str = f"{float(sub.median()):.1f}s" if not sub.empty else "—"
+                rotulo_curto = opc.split("/")[0].split("(")[0].strip()
+                tempos_cards.append(
+                    f"<div class='expression-time-chip'>"
+                    f"<span>{escape(rotulo_curto)}</span><strong>{med_str}</strong>"
+                    f"</div>"
+                )
+        resumo_exp_rodape = (
+            f"<div class='expression-time-strip'>"
+            f"<div class='expression-time-title'>Tempo mediano por forma de expressão</div>"
+            f"<div class='expression-time-grid'>{''.join(tempos_cards)}</div>"
+            f"</div>"
+            if tempos_cards
+            else ""
+        )
+    else:
+        header_exp_badge = ""
+        barras_exp_html = "<p class='muted'>Nenhuma anotação com forma de expressão registrada ainda.</p>"
+        resumo_exp_rodape = ""
+
+    # Matriz cruzada Modalidade x Forma de Expressao (heatmap sutil)
+    matriz_html = ""
+    if total_mod > 0 and total_exp > 0:
+        pares_df = df.copy()
+        pares_df["_mod"] = serie_mod
+        pares_df["_exp"] = serie_exp
+        pares_df = pares_df[(pares_df["_mod"] != "") & (pares_df["_exp"] != "")]
+        if not pares_df.empty:
+            ct = pd.crosstab(pares_df["_mod"], pares_df["_exp"])
+            max_celula = max(int(ct.values.max()), 1)
+            total_pares = int(len(pares_df))
+            cabecalho_cols = "".join(
+                f"<th class='th-matrix'>{escape(opc)}</th>"
+                for opc in OPCOES_FORMA_EXPRESSAO
+            )
+            linhas_matriz = []
+            for mod_opc in OPCOES_MODALIDADE_MIDIA:
+                celulas = []
+                total_linha = 0
+                for exp_opc in OPCOES_FORMA_EXPRESSAO:
+                    val = int(ct.loc[mod_opc, exp_opc]) if (mod_opc in ct.index and exp_opc in ct.columns) else 0
+                    total_linha += val
+                    intensidade = (val / max_celula) if max_celula > 0 else 0.0
+                    alpha = round(0.06 + intensidade * 0.24, 3) if val > 0 else 0.0
+                    estilo_bg = f"background:rgba(156, 0, 20, {alpha}) !important; font-weight:700; color:#7a0010 !important;" if val > 0 else "color:#94a3b8 !important;"
+                    pct_cel = f" <small>({(val / total_pares) * 100:.0f}%)</small>" if val > 0 else ""
+                    celulas.append(f"<td class='td-matrix-cell' style='{estilo_bg}'>{val}{pct_cel}</td>")
+                linhas_matriz.append(
+                    f"<tr>"
+                    f"<td class='td-matrix-row-label'><strong>{escape(mod_opc)}</strong></td>"
+                    f"{''.join(celulas)}"
+                    f"<td class='td-matrix-total'><strong>{total_linha}</strong></td>"
+                    f"</tr>"
+                )
+            totais_cols = "".join(
+                f"<td class='td-matrix-total'><strong>{int(ct[exp_opc].sum()) if exp_opc in ct.columns else 0}</strong></td>"
+                for exp_opc in OPCOES_FORMA_EXPRESSAO
+            )
+            matriz_html = (
+                f"<section class='disagreement-full-row multimodal-matrix-row'>"
+                f"<section class='dashboard-card multimodal-matrix-card'>"
+                f"<div class='disagreement-card-header'>"
+                f"<div>"
+                f"<span class='section-eyebrow'>Cruzamento analítico · Pesquisa multimodal</span>"
+                f"<h3>Modalidade Influente × Forma de Expressão</h3>"
+                f"<p class='metric-note'>Relaciona qual canal de mídia foi decisivo em casos explícitos, implícitos, irônicos/sarcásticos e ambíguos ({total_pares} anotações completas).</p>"
+                f"</div>"
+                f"</div>"
+                f"<div class='disagreement-table-wrapper'>"
+                f"<table class='progress-table multimodal-matrix-table'>"
+                f"<thead><tr><th>Modalidade mais influente</th>{cabecalho_cols}<th class='th-matrix'>Total</th></tr></thead>"
+                f"<tbody>{''.join(linhas_matriz)}</tbody>"
+                f"<tfoot><tr><td><strong>Total</strong></td>{totais_cols}<td class='td-matrix-total'><strong>{total_pares}</strong></td></tr></tfoot>"
+                f"</table>"
+                f"</div>"
+                f"</section>"
+                f"</section>"
+            )
+
+    return f"""
+    <section class='multimodal-insights-section'>
+        <div class='dashboard-grid'>
+            <section class='dashboard-card multimodal-card'>
+                <div class='card-heading-block'>
+                    <div>
+                        <span class='section-eyebrow'>Análise multimodal · Pergunta 2</span>
+                        <h3>Modalidade de mídia que mais influenciou</h3>
+                    </div>
+                    {header_mod_badge}
+                </div>
+                <p class='metric-note'>Identifica qual canal (texto na tela, áudio/transcrição, descrição ou visual) tem maior peso na decisão dos anotadores.</p>
+                {barras_mod_html}
+                {resumo_mod_rodape}
+            </section>
+            <section class='dashboard-card expression-card'>
+                <div class='card-heading-block'>
+                    <div>
+                        <span class='section-eyebrow'>Análise pragmática · Pergunta 3</span>
+                        <h3>Como o posicionamento é expresso</h3>
+                    </div>
+                    {header_exp_badge}
+                </div>
+                <p class='metric-note'>Mapeia a complexidade retórica do acervo (explícito vs. implícito, irônico/sarcástico e ambíguo).</p>
+                {barras_exp_html}
+                {resumo_exp_rodape}
+            </section>
+        </div>
+        {matriz_html}
+    </section>
+    """
+
+
 def _classe_cor_posicao(stance: str) -> str:
     """Retorna a classe CSS semantica para o badge de uma posicao de anotacao."""
     texto = str(stance or "").strip().lower()
@@ -578,9 +855,16 @@ def agreement_summary(
             vid_key = str(row.get("video_id", "") or "").strip()
             pos_val = str(row.get("stance", "") or "").strip()
             rot_val = str(row.get("labeler", "") or "").strip()
+            mod_val = str(row.get("modalidade_influente", "") or "").strip()
+            exp_val = str(row.get("forma_expressao", "") or "").strip()
             if vid_key and pos_val:
                 votos_por_video.setdefault(vid_key, []).append(
-                    {"rotulador": rot_val, "stance": pos_val}
+                    {
+                        "rotulador": rot_val,
+                        "stance": pos_val,
+                        "modalidade_influente": mod_val,
+                        "forma_expressao": exp_val,
+                    }
                 )
 
     daily_chart = annotation_daily_chart(df_results)
@@ -685,8 +969,21 @@ def agreement_summary(
         for voto in votos_det:
             r_nome = str(voto.get("rotulador", "") or "").strip() or "Rotulador"
             p_nome = str(voto.get("stance", "") or "").strip()
+            m_nome = str(voto.get("modalidade_influente", "") or "").strip()
+            e_nome = str(voto.get("forma_expressao", "") or "").strip()
             classe_cor = _classe_cor_posicao(p_nome)
+            detalhes_extras = []
+            if m_nome:
+                detalhes_extras.append(f"<span class='vote-meta-pill' title='Modalidade mais influente'>{escape(m_nome)}</span>")
+            if e_nome:
+                detalhes_extras.append(f"<span class='vote-meta-pill expr' title='Forma de expressão'>{escape(e_nome)}</span>")
+            extras_html = (
+                f"<div class='annotator-vote-extras'>{''.join(detalhes_extras)}</div>"
+                if detalhes_extras
+                else ""
+            )
             chips_votos.append(
+                f"<div class='annotator-vote-card'>"
                 f"<div class='annotator-vote-item'>"
                 f"<span class='annotator-vote-name' title='Rotulador'>"
                 f"<svg class='vote-user-icon' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/><circle cx='12' cy='7' r='4'/></svg>"
@@ -695,6 +992,8 @@ def agreement_summary(
                 f"<span class='annotator-vote-sep'>→</span>"
                 f"<span class='annotator-stance-pill {classe_cor}'>{escape(p_nome)}</span>"
                 f"</span>"
+                f"</div>"
+                f"{extras_html}"
                 f"</div>"
             )
         lista_anotacoes_bruta = item.get("anotacoes") or [v.get("stance", "") for v in votos_det]
@@ -799,6 +1098,7 @@ def agreement_summary(
     )
 
     fast_warning = fast_annotations_html(fast_annotations)
+    multimodal_insights = renderizar_analise_modalidade_expressao_html(df_results)
     admin_insights = admin_insights_html(
         assignments=df_assignments,
         results=df_results,
@@ -860,6 +1160,7 @@ def agreement_summary(
                 {daily_chart}
             </section>
         </div>
+        {multimodal_insights}
         <section class='disagreement-full-row'>
             <section class='dashboard-card disagreement-full-card'>
                 <div class='disagreement-card-header'>
