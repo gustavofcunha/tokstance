@@ -5,6 +5,7 @@ from itertools import combinations
 import json
 from pathlib import Path
 from typing import Any
+import unicodedata
 
 import pandas as pd
 
@@ -44,6 +45,8 @@ COLUNAS_RESULTADO = (
     "tempo_analise_segundos",
     "video_duration",
     "assignment_id",
+    "modalidade_influente",
+    "forma_expressao",
 )
 
 COLUNAS_ERRO = (
@@ -73,6 +76,35 @@ OPCOES_TAREFA_PADRAO = (
     "Neutro",
     "Vídeo não relacionado ao target",
 )
+
+PERGUNTA_MODALIDADE_MIDIA = (
+    "Qual a modalidade de mídia que MAIS influenciou a classificação?"
+)
+OPCOES_MODALIDADE_MIDIA = (
+    "Texto na tela do vídeo",
+    "Áudio/transcrição do vídeo",
+    "Descrição do vídeo",
+    "Elementos visuais",
+    "Nenhum dos anteriores",
+)
+
+PERGUNTA_FORMA_EXPRESSAO = "Como o posicionamento é expresso neste vídeo?"
+OPCOES_FORMA_EXPRESSAO = (
+    "Explícito e direto",
+    "Implícito / indireto",
+    "Irônico ou sarcástico",
+    "Ambíguo / misto (dois lados)",
+)
+
+
+def deve_pular_pergunta_modalidade(posicao: str | None) -> bool:
+    """Retorna True quando a resposta de posicao dispensa a pergunta de modalidade de midia."""
+    if not posicao:
+        return False
+    normalizado = unicodedata.normalize("NFKD", str(posicao).strip().lower())
+    sem_acento = "".join(ch for ch in normalizado if not unicodedata.combining(ch))
+    limpo = " ".join(sem_acento.split())
+    return ("nao sei" in limpo) or ("nao carregou" in limpo)
 
 DISTANCIAS_ROTULOS_PADRAO: dict[str, float] = {
     "Contra|A Favor": 3.0,
@@ -197,6 +229,8 @@ class RegistroAnotacao:
     tempo_analise_segundos: float
     video_duration: str
     assignment_id: str
+    modalidade_influente: str = ""
+    forma_expressao: str = ""
 
 
 @dataclass(frozen=True)

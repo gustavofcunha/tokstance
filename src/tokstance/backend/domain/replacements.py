@@ -30,11 +30,17 @@ def ler_resultados(arquivo_resultados: Path | None = None) -> pd.DataFrame:
     if not caminho_alvo.exists() or caminho_alvo.stat().st_size == 0:
         return pd.DataFrame(columns=colunas)
 
+    colunas_extras = ("modalidade_influente", "forma_expressao")
+    colunas_base = [c for c in colunas if c not in colunas_extras]
+    colunas_legado = colunas_base[:-2]
     try:
         df = pd.read_csv(caminho_alvo, dtype=str)
         if df.empty:
             return pd.DataFrame(columns=colunas)
-        if set(colunas).issubset(set(df.columns)):
+        if set(colunas_base).issubset(set(df.columns)):
+            for col_extra in colunas_extras:
+                if col_extra not in df.columns:
+                    df[col_extra] = ""
             df = df[colunas].fillna("")
             ids_ausentes = df["assignment_id"].astype(str).str.strip().eq("")
             df.loc[ids_ausentes, "assignment_id"] = df.loc[ids_ausentes].apply(
@@ -42,12 +48,15 @@ def ler_resultados(arquivo_resultados: Path | None = None) -> pd.DataFrame:
                 axis=1,
             )
             return df.drop_duplicates(subset=["assignment_id"], keep="last")
-        if set(colunas[:-2]).issubset(set(df.columns)):
+        if set(colunas_legado).issubset(set(df.columns)):
             df["video_duration"] = ""
             df["assignment_id"] = df.apply(
                 lambda linha: f"legacy:{linha['labeler']}:{linha['video_id']}",
                 axis=1,
             )
+            for col_extra in colunas_extras:
+                if col_extra not in df.columns:
+                    df[col_extra] = ""
             return df[colunas].fillna("").drop_duplicates(
                 subset=["assignment_id"], keep="last"
             )
@@ -58,13 +67,15 @@ def ler_resultados(arquivo_resultados: Path | None = None) -> pd.DataFrame:
         df = pd.read_csv(caminho_alvo, header=None, dtype=str)
         if df.empty:
             return pd.DataFrame(columns=colunas)
-        if df.shape[1] >= len(colunas) - 2:
-            corrigido = df.iloc[:, : len(colunas) - 2].copy()
+        if df.shape[1] >= len(colunas_legado):
+            corrigido = df.iloc[:, : len(colunas_legado)].copy()
             corrigido["video_duration"] = ""
             corrigido["assignment_id"] = corrigido.apply(
                 lambda linha: f"legacy:{linha['labeler']}:{linha['video_id']}",
                 axis=1,
             )
+            for col_extra in colunas_extras:
+                corrigido[col_extra] = ""
             corrigido.columns = colunas
             return corrigido.fillna("").drop_duplicates(
                 subset=["assignment_id"], keep="last"
@@ -484,6 +495,10 @@ def garantir_esquema_resultados(diretorio_dados: Path | None = None) -> None:
             lambda linha: f"legacy:{linha['labeler']}:{linha['video_id']}",
             axis=1,
         )
+    if "modalidade_influente" not in df.columns:
+        df["modalidade_influente"] = ""
+    if "forma_expressao" not in df.columns:
+        df["forma_expressao"] = ""
     for indice, linha in df.iterrows():
         if not str(linha.get("video_duration", "")).strip():
             chave_video = str(linha.get("video_id", ""))

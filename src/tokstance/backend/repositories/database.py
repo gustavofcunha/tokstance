@@ -99,6 +99,8 @@ DDL_ESQUEMA_RELACIONAL = (
         url TEXT NOT NULL,
         target TEXT NOT NULL,
         stance TEXT NOT NULL,
+        modalidade_influente TEXT NOT NULL DEFAULT '',
+        forma_expressao TEXT NOT NULL DEFAULT '',
         tempo_analise_segundos REAL NOT NULL DEFAULT 0.0,
         video_duration TEXT NOT NULL DEFAULT '',
         timestamp TEXT NOT NULL,
@@ -246,6 +248,12 @@ class BancoDadosSQLite:
                 conexao.execute("ALTER TABLE usuarios ADD COLUMN email TEXT NOT NULL DEFAULT '';")
             if "nome_completo" not in cols_usuarios:
                 conexao.execute("ALTER TABLE usuarios ADD COLUMN nome_completo TEXT NOT NULL DEFAULT '';")
+            # migração incremental para colunas modalidade_influente e forma_expressao em anotacoes se ainda não existirem
+            cols_anotacoes = [r[1] for r in conexao.execute("PRAGMA table_info(anotacoes);").fetchall()]
+            if "modalidade_influente" not in cols_anotacoes:
+                conexao.execute("ALTER TABLE anotacoes ADD COLUMN modalidade_influente TEXT NOT NULL DEFAULT '';")
+            if "forma_expressao" not in cols_anotacoes:
+                conexao.execute("ALTER TABLE anotacoes ADD COLUMN forma_expressao TEXT NOT NULL DEFAULT '';")
 
         # Auto-reconciliação de anotações pendentes do diário na inicialização
         try:

@@ -23,6 +23,8 @@ from tokstance.backend.domain.models import (
     COLUNAS_VIDEO,
     DISTANCIAS_ROTULOS_PADRAO,
     NOME_TAREFA_PADRAO,
+    OPCOES_FORMA_EXPRESSAO,
+    OPCOES_MODALIDADE_MIDIA,
     OPCOES_TAREFA_PADRAO,
     PAPEL_ADMINISTRADOR,
     PAPEL_ROTULADOR,
@@ -598,6 +600,8 @@ class RepositorioEstudo:
         video_duration: str = "",
         usuario_id: int | None = None,
         timestamp: str | None = None,
+        modalidade_influente: str = "",
+        forma_expressao: str = "",
     ) -> dict[str, Any]:
         """Persiste uma anotacao na tabela anotacoes em fuso horario de Brasilia."""
         tarefa = self.buscar_tarefa_por_id(int(tarefa_id))
@@ -611,6 +615,26 @@ class RepositorioEstudo:
             raise ValueError(
                 f"A resposta '{posicao_limpa}' não pertence às opções desta tarefa."
             )
+
+        modalidade_limpa = str(modalidade_influente or "").strip()
+        if modalidade_limpa:
+            modalidade_limpa = validar_tamanho_texto(
+                modalidade_limpa, nome_campo="modalidade_influente", tamanho_maximo=120
+            )
+            if modalidade_limpa not in OPCOES_MODALIDADE_MIDIA:
+                raise ValueError(
+                    f"A modalidade '{modalidade_limpa}' não pertence às opções válidas."
+                )
+
+        forma_limpa = str(forma_expressao or "").strip()
+        if forma_limpa:
+            forma_limpa = validar_tamanho_texto(
+                forma_limpa, nome_campo="forma_expressao", tamanho_maximo=120
+            )
+            if forma_limpa not in OPCOES_FORMA_EXPRESSAO:
+                raise ValueError(
+                    f"A forma de expressão '{forma_limpa}' não pertence às opções válidas."
+                )
 
         rotulador_limpo = str(rotulador or "").strip()
         if usuario_id is None:
@@ -630,6 +654,8 @@ class RepositorioEstudo:
             "url": str(url).strip(),
             "target": str(target),
             "stance": posicao_limpa,
+            "modalidade_influente": modalidade_limpa,
+            "forma_expressao": forma_limpa,
             "tempo_analise_segundos": tempo_seg,
             "video_duration": str(video_duration or ""),
             "timestamp": instante,
@@ -647,9 +673,10 @@ class RepositorioEstudo:
                 """
                 INSERT OR REPLACE INTO anotacoes (
                     tarefa_id, assignment_id, usuario_id, labeler, video_id,
-                    url, target, stance, tempo_analise_segundos, video_duration, timestamp
+                    url, target, stance, modalidade_influente, forma_expressao,
+                    tempo_analise_segundos, video_duration, timestamp
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     int(tarefa_id),
@@ -660,6 +687,8 @@ class RepositorioEstudo:
                     str(url).strip(),
                     str(target),
                     posicao_limpa,
+                    modalidade_limpa,
+                    forma_limpa,
                     tempo_seg,
                     str(video_duration or ""),
                     instante,
@@ -704,7 +733,8 @@ class RepositorioEstudo:
             linhas = self.banco.consultar_todos(
                 """
                 SELECT timestamp, labeler, video_id, url, target, stance,
-                       tempo_analise_segundos, video_duration, assignment_id
+                       tempo_analise_segundos, video_duration, assignment_id,
+                       modalidade_influente, forma_expressao
                 FROM anotacoes
                 WHERE tarefa_id = ? AND (
                     labeler = ? COLLATE NOCASE
@@ -718,7 +748,8 @@ class RepositorioEstudo:
             linhas = self.banco.consultar_todos(
                 """
                 SELECT timestamp, labeler, video_id, url, target, stance,
-                       tempo_analise_segundos, video_duration, assignment_id
+                       tempo_analise_segundos, video_duration, assignment_id,
+                       modalidade_influente, forma_expressao
                 FROM anotacoes
                 WHERE tarefa_id = ?
                 ORDER BY anotacao_id ASC;
