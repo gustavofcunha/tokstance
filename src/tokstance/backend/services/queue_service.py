@@ -143,6 +143,7 @@ class ServicoFilaAnotacao:
             "titulo": str(tarefa["titulo"]),
             "pergunta": str(tarefa["pergunta"]),
             "opcoes_posicao": list(tarefa["opcoes_posicao"]),
+            "perguntas_adicionais": list(tarefa.get("perguntas_adicionais", [])),
             "rotulador": nome_limpo,
             "total_videos": total_videos,
             "posicao_concluida": posicao_concluida,
@@ -201,6 +202,7 @@ class ServicoFilaAnotacao:
         login_time_segundos: float = 0.0,
         modalidade_influente: str = "",
         forma_expressao: str = "",
+        respostas_adicionais: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Valida a resposta selecionada, salva a anotacao no SQLite e avanca para o proximo video."""
         if posicao is None or not str(posicao).strip():
@@ -260,6 +262,7 @@ class ServicoFilaAnotacao:
             usuario_id=int(u_info["usuario_id"]) if u_info else None,
             modalidade_influente=str(modalidade_influente or "").strip(),
             forma_expressao=str(forma_expressao or "").strip(),
+            respostas_adicionais=respostas_adicionais,
         )
         proximo_estado = self.obter_estado_fila(
             tarefa_id=int(tarefa_id),
@@ -282,6 +285,7 @@ class ServicoFilaAnotacao:
         login_time_segundos: float = 0.0,
         modalidade_influente: str = "",
         forma_expressao: str = "",
+        respostas_adicionais: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Alias retrocompativel para salvar_anotacao_e_avancar."""
         escolha = posicao if posicao is not None else stance
@@ -294,6 +298,7 @@ class ServicoFilaAnotacao:
             login_time_segundos=login_time_segundos,
             modalidade_influente=modalidade_influente,
             forma_expressao=forma_expressao,
+            respostas_adicionais=respostas_adicionais,
         )
 
     def reportar_erro_video(

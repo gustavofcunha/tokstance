@@ -34,6 +34,8 @@ from tokstance.backend.domain.models import (
     TIPOS_POOL_VALIDOS,
     dividir_videos_principal_e_reserva,
     gerar_combinacoes_rotulos,
+    normalizar_perguntas_adicionais,
+    obter_perguntas_adicionais_padrao,
     salvar_configuracao,
 )
 from tokstance.backend.repositories.database import BancoDadosSQLite
@@ -107,8 +109,19 @@ class RepositorioEstudo:
             return None
         opcoes = json.loads(str(linha.get("opcoes_json") or "[]"))
         distancias = json.loads(str(linha.get("distancias_rotulos_json") or "{}"))
+        perguntas_raw = str(linha.get("perguntas_adicionais_json") or "").strip()
+        if perguntas_raw == "":
+            perguntas_adicionais = obter_perguntas_adicionais_padrao()
+        else:
+            try:
+                perguntas_adicionais = json.loads(perguntas_raw)
+                if not isinstance(perguntas_adicionais, list):
+                    perguntas_adicionais = obter_perguntas_adicionais_padrao()
+            except json.JSONDecodeError:
+                perguntas_adicionais = obter_perguntas_adicionais_padrao()
         resultado = dict(linha)
         resultado["opcoes_posicao"] = list(opcoes)
+        resultado["perguntas_adicionais"] = list(perguntas_adicionais)
         resultado["distancias_rotulos"] = {
             str(par): float(peso) for par, peso in distancias.items()
         }
@@ -140,6 +153,7 @@ class RepositorioEstudo:
         titulo: str = NOME_TAREFA_PADRAO,
         pergunta: str = PERGUNTA_TAREFA_PADRAO,
         opcoes_posicao: list[str] | tuple[str, ...] | str | None = None,
+        perguntas_adicionais: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
         distancias_rotulos: dict[str, float] | None = None,
         numero_vagas: int = 2,
         percentual_sobreposicao: float = 0.0,
@@ -163,6 +177,7 @@ class RepositorioEstudo:
         opcoes_limpas = validar_opcoes_tarefa(
             opcoes_posicao if opcoes_posicao is not None else list(OPCOES_TAREFA_PADRAO)
         )
+        perguntas_extras_limpas = normalizar_perguntas_adicionais(perguntas_adicionais)
         base_distancias = (
             distancias_rotulos
             if distancias_rotulos is not None
@@ -250,17 +265,19 @@ class RepositorioEstudo:
             tarefa_id = self.banco.executar(
                 """
                 INSERT INTO tarefas (
-                    slug_tarefa, titulo, pergunta, opcoes_json, distancias_rotulos_json,
-                    numero_vagas, videos_por_rotulador, percentual_sobreposicao,
-                    codigo_convite, versao_atribuicao, criado_por_usuario_id, criado_em
+                    slug_tarefa, titulo, pergunta, opcoes_json, perguntas_adicionais_json,
+                    distancias_rotulos_json, numero_vagas, videos_por_rotulador,
+                    percentual_sobreposicao, codigo_convite, versao_atribuicao,
+                    criado_por_usuario_id, criado_em
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     slug,
                     titulo_limpo,
                     pergunta_limpa,
                     json.dumps(opcoes_limpas, ensure_ascii=False),
+                    json.dumps(perguntas_extras_limpas, ensure_ascii=False),
                     json.dumps(distancias_limpas, ensure_ascii=False),
                     vagas,
                     videos_por_rotulador,
@@ -410,6 +427,7 @@ class RepositorioEstudo:
             "tarefa": str(tarefa["titulo"]),
             "pergunta": str(tarefa["pergunta"]),
             "opcoes_posicao": list(tarefa["opcoes_posicao"]),
+            "perguntas_adicionais": list(tarefa.get("perguntas_adicionais", [])),
             "distancias_rotulos": dict(tarefa["distancias_rotulos"]),
             "codigo_convite": str(tarefa["codigo_convite"]),
         }
@@ -602,6 +620,7 @@ class RepositorioEstudo:
         timestamp: str | None = None,
         modalidade_influente: str = "",
         forma_expressao: str = "",
+        respostas_adicionais: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Persiste uma anotacao na tabela anotacoes em fuso horario de Brasilia."""
         tarefa = self.buscar_tarefa_por_id(int(tarefa_id))
@@ -616,25 +635,59 @@ class RepositorioEstudo:
                 f"A resposta '{posicao_limpa}' não pertence às opções desta tarefa."
             )
 
-        modalidade_limpa = str(modalidade_influente or "").strip()
-        if modalidade_limpa:
-            modalidade_limpa = validar_tamanho_texto(
-                modalidade_limpa, nome_campo="modalidade_influente", tamanho_maximo=120
-            )
-            if modalidade_limpa not in OPCOES_MODALIDADE_MIDIA:
-                raise ValueError(
-                    f"A modalidade '{modalidade_limpa}' não pertence às opções válidas."
-                )
+        perguntas_extras_map: dict[str, dict[str, Any]] = {
+            str(item.get("chave", "")).strip(): item
+            for item in (tarefa.get("perguntas_adicionais") or [])
+            if isinstance(item, dict) and str(item.get("chave", "")).strip()
+        }
 
-        forma_limpa = str(forma_expressao or "").strip()
-        if forma_limpa:
-            forma_limpa = validar_tamanho_texto(
-                forma_limpa, nome_campo="forma_expressao", tamanho_maximo=120
+        respostas_extras_brutas: dict[str, str] = {}
+        if isinstance(respostas_adicionais, dict):
+            for k, v in respostas_adicionais.items():
+                k_limpo = str(k or "").strip()
+                v_limpo = str(v or "").strip()
+                if k_limpo and v_limpo:
+                    respostas_extras_brutas[k_limpo] = v_limpo
+
+        modalidade_param = str(modalidade_influente or "").strip()
+        if modalidade_param:
+            respostas_extras_brutas["modalidade_influente"] = modalidade_param
+        forma_param = str(forma_expressao or "").strip()
+        if forma_param:
+            respostas_extras_brutas["forma_expressao"] = forma_param
+
+        respostas_extras_limpas: dict[str, str] = {}
+        for chave_extra, val_extra in respostas_extras_brutas.items():
+            val_validado = validar_tamanho_texto(
+                val_extra, nome_campo=chave_extra, tamanho_maximo=120
             )
-            if forma_limpa not in OPCOES_FORMA_EXPRESSAO:
+            if chave_extra in perguntas_extras_map:
+                opcoes_validas = list(perguntas_extras_map[chave_extra].get("opcoes") or [])
+                if opcoes_validas and val_validado not in opcoes_validas:
+                    if chave_extra == "modalidade_influente":
+                        raise ValueError(
+                            f"A modalidade '{val_validado}' não pertence às opções válidas."
+                        )
+                    if chave_extra == "forma_expressao":
+                        raise ValueError(
+                            f"A forma de expressão '{val_validado}' não pertence às opções válidas."
+                        )
+                    raise ValueError(
+                        f"A resposta '{val_validado}' não pertence às opções da pergunta '{chave_extra}'."
+                    )
+            elif chave_extra == "modalidade_influente" and val_validado not in OPCOES_MODALIDADE_MIDIA:
                 raise ValueError(
-                    f"A forma de expressão '{forma_limpa}' não pertence às opções válidas."
+                    f"A modalidade '{val_validado}' não pertence às opções válidas."
                 )
+            elif chave_extra == "forma_expressao" and val_validado not in OPCOES_FORMA_EXPRESSAO:
+                raise ValueError(
+                    f"A forma de expressão '{val_validado}' não pertence às opções válidas."
+                )
+            respostas_extras_limpas[chave_extra] = val_validado
+
+        modalidade_limpa = respostas_extras_limpas.get("modalidade_influente", "")
+        forma_limpa = respostas_extras_limpas.get("forma_expressao", "")
+        respostas_extras_json = json.dumps(respostas_extras_limpas, ensure_ascii=False)
 
         rotulador_limpo = str(rotulador or "").strip()
         if usuario_id is None:
@@ -656,6 +709,7 @@ class RepositorioEstudo:
             "stance": posicao_limpa,
             "modalidade_influente": modalidade_limpa,
             "forma_expressao": forma_limpa,
+            "respostas_adicionais_json": respostas_extras_json,
             "tempo_analise_segundos": tempo_seg,
             "video_duration": str(video_duration or ""),
             "timestamp": instante,
@@ -674,9 +728,9 @@ class RepositorioEstudo:
                 INSERT OR REPLACE INTO anotacoes (
                     tarefa_id, assignment_id, usuario_id, labeler, video_id,
                     url, target, stance, modalidade_influente, forma_expressao,
-                    tempo_analise_segundos, video_duration, timestamp
+                    respostas_adicionais_json, tempo_analise_segundos, video_duration, timestamp
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     int(tarefa_id),
@@ -689,6 +743,7 @@ class RepositorioEstudo:
                     posicao_limpa,
                     modalidade_limpa,
                     forma_limpa,
+                    respostas_extras_json,
                     tempo_seg,
                     str(video_duration or ""),
                     instante,
@@ -720,6 +775,10 @@ class RepositorioEstudo:
             d["salvo_em_diario_reserva"] = True
 
         d["posicao"] = d.get("stance", "")
+        try:
+            d["respostas_adicionais"] = json.loads(str(d.get("respostas_adicionais_json") or "{}"))
+        except json.JSONDecodeError:
+            d["respostas_adicionais"] = dict(respostas_extras_limpas)
         return d
 
     def carregar_anotacoes_tarefa_df(
@@ -734,7 +793,7 @@ class RepositorioEstudo:
                 """
                 SELECT timestamp, labeler, video_id, url, target, stance,
                        tempo_analise_segundos, video_duration, assignment_id,
-                       modalidade_influente, forma_expressao
+                       modalidade_influente, forma_expressao, respostas_adicionais_json
                 FROM anotacoes
                 WHERE tarefa_id = ? AND (
                     labeler = ? COLLATE NOCASE
@@ -749,17 +808,43 @@ class RepositorioEstudo:
                 """
                 SELECT timestamp, labeler, video_id, url, target, stance,
                        tempo_analise_segundos, video_duration, assignment_id,
-                       modalidade_influente, forma_expressao
+                       modalidade_influente, forma_expressao, respostas_adicionais_json
                 FROM anotacoes
                 WHERE tarefa_id = ?
                 ORDER BY anotacao_id ASC;
                 """,
                 (int(tarefa_id),),
             )
-        colunas = list(COLUNAS_RESULTADO)
+        colunas_base = list(COLUNAS_RESULTADO)
+        tarefa = self.buscar_tarefa_por_id(int(tarefa_id))
+        chaves_custom: list[str] = []
+        if tarefa is not None:
+            for item in tarefa.get("perguntas_adicionais") or []:
+                chave = str(item.get("chave", "") or "").strip()
+                if chave and chave not in colunas_base and chave not in chaves_custom:
+                    chaves_custom.append(chave)
+
         if not linhas:
-            return pd.DataFrame(columns=colunas)
-        return pd.DataFrame(linhas, columns=colunas).fillna("")
+            return pd.DataFrame(columns=colunas_base + chaves_custom)
+
+        registros_expandidos: list[dict[str, Any]] = []
+        for linha in linhas:
+            reg = {col: linha.get(col, "") for col in colunas_base}
+            try:
+                extras = json.loads(str(linha.get("respostas_adicionais_json") or "{}"))
+                if not isinstance(extras, dict):
+                    extras = {}
+            except json.JSONDecodeError:
+                extras = {}
+            for k in extras:
+                k_limpo = str(k or "").strip()
+                if k_limpo and k_limpo not in colunas_base and k_limpo not in chaves_custom:
+                    chaves_custom.append(k_limpo)
+            for k_custom in chaves_custom:
+                reg[k_custom] = str(extras.get(k_custom, "") or "")
+            registros_expandidos.append(reg)
+
+        return pd.DataFrame(registros_expandidos, columns=colunas_base + chaves_custom).fillna("")
 
     def registrar_erro_video(
         self,

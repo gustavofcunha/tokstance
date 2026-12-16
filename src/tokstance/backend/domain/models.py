@@ -91,11 +91,108 @@ OPCOES_MODALIDADE_MIDIA = (
 PERGUNTA_FORMA_EXPRESSAO = "Como o posicionamento é expresso neste vídeo?"
 OPCOES_FORMA_EXPRESSAO = (
     "Explícito e direto",
-    "Implícito / indireto",
-    "Irônico ou sarcástico",
-    "Sem posicionamento claro ou neutro",
+    "Implícito e indireto",
+    "Irônico, sarcático ou humorístico",
+    "Vídeo neutro ou sem posicionamento claro",
     "Vídeo não relacionado ao target",
 )
+
+MAX_PERGUNTAS_ADICIONAIS = 6
+
+
+def obter_perguntas_adicionais_padrao() -> list[dict[str, Any]]:
+    """Retorna a configuracao padrao das perguntas complementares (Perguntas 2 e 3)."""
+    return [
+        {
+            "chave": "modalidade_influente",
+            "enunciado": PERGUNTA_MODALIDADE_MIDIA,
+            "opcoes": list(OPCOES_MODALIDADE_MIDIA),
+        },
+        {
+            "chave": "forma_expressao",
+            "enunciado": PERGUNTA_FORMA_EXPRESSAO,
+            "opcoes": list(OPCOES_FORMA_EXPRESSAO),
+        },
+    ]
+
+
+def _normalizar_chave_pergunta(chave_bruta: str, enunciado: str, indice: int, usadas: set[str]) -> str:
+    """Gera uma chave estavel e unica para uma pergunta complementar."""
+    candidata = str(chave_bruta or "").strip().lower()
+    if candidata not in ("modalidade_influente", "forma_expressao"):
+        base_txt = candidata or enunciado
+        normalizado = unicodedata.normalize("NFKD", str(base_txt).strip().lower())
+        sem_acento = "".join(ch for ch in normalizado if not unicodedata.combining(ch))
+        palavras = [p for p in "".join(ch if ch.isalnum() else " " for ch in sem_acento).split() if p]
+        candidata = "_".join(palavras[:4])[:40] if palavras else f"pergunta_{indice + 2}"
+        if candidata in ("posicao", "stance", "modalidade_influente", "forma_expressao"):
+            candidata = f"pergunta_{indice + 2}"
+    chave_final = candidata
+    sufixo = 2
+    while chave_final in usadas:
+        chave_final = f"{candidata[:34]}_{sufixo}"
+        sufixo += 1
+    usadas.add(chave_final)
+    return chave_final
+
+
+def normalizar_perguntas_adicionais(
+    perguntas: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None,
+) -> list[dict[str, Any]]:
+    """Valida e normaliza a lista de perguntas adicionais configuraveis de uma tarefa."""
+    if perguntas is None:
+        return obter_perguntas_adicionais_padrao()
+
+    if not isinstance(perguntas, (list, tuple)):
+        raise ValueError("As perguntas adicionais devem ser informadas em formato de lista.")
+    if len(perguntas) > MAX_PERGUNTAS_ADICIONAIS:
+        raise ValueError(
+            f"É permitido configurar no máximo {MAX_PERGUNTAS_ADICIONAIS} perguntas adicionais por tarefa."
+        )
+
+    normalizadas: list[dict[str, Any]] = []
+    chaves_usadas: set[str] = set()
+    for idx, item in enumerate(perguntas):
+        if not isinstance(item, dict):
+            raise ValueError(f"A pergunta {idx + 2} possui formato inválido.")
+        enunciado = str(item.get("enunciado", "") or "").strip()
+        if not enunciado:
+            raise ValueError(f"O enunciado da pergunta {idx + 2} não pode estar vazio.")
+        if len(enunciado) > 320:
+            raise ValueError(f"O enunciado da pergunta {idx + 2} excede o limite de 320 caracteres.")
+
+        opcoes_brutas = item.get("opcoes", [])
+        if isinstance(opcoes_brutas, str):
+            opcoes_lista = [linha.strip() for linha in opcoes_brutas.splitlines() if linha.strip()]
+        elif isinstance(opcoes_brutas, (list, tuple)):
+            opcoes_lista = [str(opc).strip() for opc in opcoes_brutas if str(opc).strip()]
+        else:
+            opcoes_lista = []
+        opcoes_unicas = list(dict.fromkeys(opcoes_lista))
+        if len(opcoes_unicas) < 2:
+            raise ValueError(
+                f"A pergunta {idx + 2} precisa conter ao menos duas opções de resposta distintas."
+            )
+        for opc in opcoes_unicas:
+            if len(opc) > 120:
+                raise ValueError(
+                    f"Uma opção da pergunta {idx + 2} excede o limite de 120 caracteres."
+                )
+
+        chave = _normalizar_chave_pergunta(
+            str(item.get("chave", "") or ""),
+            enunciado,
+            idx,
+            chaves_usadas,
+        )
+        normalizadas.append(
+            {
+                "chave": chave,
+                "enunciado": enunciado,
+                "opcoes": opcoes_unicas,
+            }
+        )
+    return normalizadas
 
 
 def deve_pular_pergunta_modalidade(posicao: str | None) -> bool:

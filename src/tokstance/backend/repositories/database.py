@@ -29,6 +29,7 @@ DDL_ESQUEMA_RELACIONAL = (
         titulo TEXT NOT NULL,
         pergunta TEXT NOT NULL,
         opcoes_json TEXT NOT NULL,
+        perguntas_adicionais_json TEXT NOT NULL DEFAULT '',
         distancias_rotulos_json TEXT NOT NULL,
         numero_vagas INTEGER NOT NULL DEFAULT 2,
         videos_por_rotulador INTEGER NOT NULL DEFAULT 0,
@@ -101,6 +102,7 @@ DDL_ESQUEMA_RELACIONAL = (
         stance TEXT NOT NULL,
         modalidade_influente TEXT NOT NULL DEFAULT '',
         forma_expressao TEXT NOT NULL DEFAULT '',
+        respostas_adicionais_json TEXT NOT NULL DEFAULT '{}',
         tempo_analise_segundos REAL NOT NULL DEFAULT 0.0,
         video_duration TEXT NOT NULL DEFAULT '',
         timestamp TEXT NOT NULL,
@@ -248,12 +250,18 @@ class BancoDadosSQLite:
                 conexao.execute("ALTER TABLE usuarios ADD COLUMN email TEXT NOT NULL DEFAULT '';")
             if "nome_completo" not in cols_usuarios:
                 conexao.execute("ALTER TABLE usuarios ADD COLUMN nome_completo TEXT NOT NULL DEFAULT '';")
-            # migração incremental para colunas modalidade_influente e forma_expressao em anotacoes se ainda não existirem
+            # migração incremental para coluna perguntas_adicionais_json em tarefas se ainda não existir
+            cols_tarefas = [r[1] for r in conexao.execute("PRAGMA table_info(tarefas);").fetchall()]
+            if "perguntas_adicionais_json" not in cols_tarefas:
+                conexao.execute("ALTER TABLE tarefas ADD COLUMN perguntas_adicionais_json TEXT NOT NULL DEFAULT '';")
+            # migração incremental para colunas modalidade_influente, forma_expressao e respostas_adicionais_json em anotacoes
             cols_anotacoes = [r[1] for r in conexao.execute("PRAGMA table_info(anotacoes);").fetchall()]
             if "modalidade_influente" not in cols_anotacoes:
                 conexao.execute("ALTER TABLE anotacoes ADD COLUMN modalidade_influente TEXT NOT NULL DEFAULT '';")
             if "forma_expressao" not in cols_anotacoes:
                 conexao.execute("ALTER TABLE anotacoes ADD COLUMN forma_expressao TEXT NOT NULL DEFAULT '';")
+            if "respostas_adicionais_json" not in cols_anotacoes:
+                conexao.execute("ALTER TABLE anotacoes ADD COLUMN respostas_adicionais_json TEXT NOT NULL DEFAULT '{}';")
 
         # Auto-reconciliação de anotações pendentes do diário na inicialização
         try:

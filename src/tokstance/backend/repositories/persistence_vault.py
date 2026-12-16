@@ -45,6 +45,7 @@ class DiarioAnotacoesPersistencia:
             "stance": stance,
             "modalidade_influente": str(dados.get("modalidade_influente", "") or "").strip(),
             "forma_expressao": str(dados.get("forma_expressao", "") or "").strip(),
+            "respostas_adicionais_json": str(dados.get("respostas_adicionais_json", "{}") or "{}"),
             "tempo_analise_segundos": float(dados.get("tempo_analise_segundos", 0.0) or 0.0),
             "video_duration": str(dados.get("video_duration", "") or ""),
             "timestamp": timestamp,
@@ -125,9 +126,9 @@ class DiarioAnotacoesPersistencia:
                     INSERT OR REPLACE INTO anotacoes (
                         tarefa_id, assignment_id, usuario_id, labeler, video_id,
                         url, target, stance, modalidade_influente, forma_expressao,
-                        tempo_analise_segundos, video_duration, timestamp
+                        respostas_adicionais_json, tempo_analise_segundos, video_duration, timestamp
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """,
                     (
                         int(reg["tarefa_id"]),
@@ -140,6 +141,7 @@ class DiarioAnotacoesPersistencia:
                         str(reg.get("stance", "")),
                         str(reg.get("modalidade_influente", "") or ""),
                         str(reg.get("forma_expressao", "") or ""),
+                        str(reg.get("respostas_adicionais_json", "{}") or "{}"),
                         float(reg.get("tempo_analise_segundos", 0.0) or 0.0),
                         str(reg.get("video_duration", "") or ""),
                         str(reg.get("timestamp", "")),
@@ -168,9 +170,9 @@ class DiarioAnotacoesPersistencia:
                     INSERT OR REPLACE INTO anotacoes (
                         tarefa_id, assignment_id, usuario_id, labeler, video_id,
                         url, target, stance, modalidade_influente, forma_expressao,
-                        tempo_analise_segundos, video_duration, timestamp
+                        respostas_adicionais_json, tempo_analise_segundos, video_duration, timestamp
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """,
                     (
                         t_id,
@@ -183,6 +185,7 @@ class DiarioAnotacoesPersistencia:
                         str(reg.get("stance", "")),
                         str(reg.get("modalidade_influente", "") or ""),
                         str(reg.get("forma_expressao", "") or ""),
+                        str(reg.get("respostas_adicionais_json", "{}") or "{}"),
                         float(reg.get("tempo_analise_segundos", 0.0) or 0.0),
                         str(reg.get("video_duration", "") or ""),
                         str(reg.get("timestamp", "")),
