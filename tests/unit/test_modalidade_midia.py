@@ -110,11 +110,11 @@ def test_persistencia_modalidade_e_forma_expressao_sqlite_diario_e_csv(tmp_path:
         posicao="A Favor",
         tempo_analise_segundos=18.5,
         modalidade_influente="Texto na tela do vídeo",
-        forma_expressao="Irônico ou sarcástico",
+        forma_expressao="Irônico, sarcático ou humorístico",
     )
     assert res["anotacao_salva"]["stance"] == "A Favor"
     assert res["anotacao_salva"]["modalidade_influente"] == "Texto na tela do vídeo"
-    assert res["anotacao_salva"]["forma_expressao"] == "Irônico ou sarcástico"
+    assert res["anotacao_salva"]["forma_expressao"] == "Irônico, sarcático ou humorístico"
 
     # Valida rejeicao de modalidade e forma de expressao invalidas
     aid_2 = res["estado_fila"]["video_atual"]["assignment_id"]
@@ -146,12 +146,12 @@ def test_persistencia_modalidade_e_forma_expressao_sqlite_diario_e_csv(tmp_path:
     assert "forma_expressao" in df_csv.columns
     assert df_csv.loc[0, "stance"] == "A Favor"
     assert df_csv.loc[0, "modalidade_influente"] == "Texto na tela do vídeo"
-    assert df_csv.loc[0, "forma_expressao"] == "Irônico ou sarcástico"
+    assert df_csv.loc[0, "forma_expressao"] == "Irônico, sarcático ou humorístico"
 
     # Verifica leitura via ler_resultados (incluindo retrocompatibilidade com CSV legado sem as novas colunas)
     df_lido = ler_resultados(caminhos.arquivo_resultados)
     assert df_lido.loc[0, "modalidade_influente"] == "Texto na tela do vídeo"
-    assert df_lido.loc[0, "forma_expressao"] == "Irônico ou sarcástico"
+    assert df_lido.loc[0, "forma_expressao"] == "Irônico, sarcático ou humorístico"
 
     csv_legado = tmp_path / "legado.csv"
     df_csv.drop(columns=["modalidade_influente", "forma_expressao"]).to_csv(csv_legado, index=False)
@@ -165,7 +165,7 @@ def test_persistencia_modalidade_e_forma_expressao_sqlite_diario_e_csv(tmp_path:
     consolidado = banco.diario_anotacoes.ler_registros_consolidados()
     chave = f"{t_id}:{aid_1}"
     assert consolidado[chave]["modalidade_influente"] == "Texto na tela do vídeo"
-    assert consolidado[chave]["forma_expressao"] == "Irônico ou sarcástico"
+    assert consolidado[chave]["forma_expressao"] == "Irônico, sarcático ou humorístico"
 
     banco.executar("DELETE FROM anotacoes WHERE tarefa_id = ?;", (t_id,))
     assert repo_e.carregar_anotacoes_tarefa_df(t_id).empty
@@ -173,7 +173,7 @@ def test_persistencia_modalidade_e_forma_expressao_sqlite_diario_e_csv(tmp_path:
     assert reconstruidos == 1
     df_apos = repo_e.carregar_anotacoes_tarefa_df(t_id)
     assert df_apos.loc[0, "modalidade_influente"] == "Texto na tela do vídeo"
-    assert df_apos.loc[0, "forma_expressao"] == "Irônico ou sarcástico"
+    assert df_apos.loc[0, "forma_expressao"] == "Irônico, sarcático ou humorístico"
 
 
 @pytest.mark.unit
@@ -298,13 +298,13 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
 
     # Clica em "Alterar" na Pergunta 1 estando na Pergunta 3 (com rascunho na P3):
     # Pergunta 1 expande com "A Favor", enquanto Pergunta 2 e 3 encolhem abaixo!
-    res_edit_p1 = h["editar_etapa_rotulador"]("posicao:123", "Implícito / indireto", sessao_s3)
+    res_edit_p1 = h["editar_etapa_rotulador"]("posicao:123", "Implícito e indireto", sessao_s3)
     rev_antes_e1, perg_e1, radio_e1, rev_depois_e1, erro_e1, sessao_e1 = res_edit_p1
     assert rev_antes_e1 == ""
     assert "Pergunta 1/3" in perg_e1
     assert radio_e1["value"] == "A Favor"
     assert "Áudio/transcrição do vídeo" in rev_depois_e1
-    assert "Implícito / indireto" in rev_depois_e1
+    assert "Implícito e indireto" in rev_depois_e1
     assert erro_e1["visible"] is True
     assert sessao_e1["etapa_anotacao"] == "posicao"
 
@@ -312,11 +312,11 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     res_p1_alterada = h["salvar_resposta_rotulador"]("Contra", sessao_e1)
     assert res_p1_alterada[3]["value"] == "Áudio/transcrição do vídeo"
     assert "Contra" in res_p1_alterada[7]
-    assert "Implícito / indireto" in res_p1_alterada[8]
+    assert "Implícito e indireto" in res_p1_alterada[8]
 
-    # Confirma P2 -> P3 expande ja pre-selecionada com "Implícito / indireto"
+    # Confirma P2 -> P3 expande ja pre-selecionada com "Implícito e indireto"
     res_p2_conf = h["salvar_resposta_rotulador"]("Elementos visuais", res_p1_alterada[-1])
-    assert res_p2_conf[3]["value"] == "Implícito / indireto"
+    assert res_p2_conf[3]["value"] == "Implícito e indireto"
     assert "Contra" in res_p2_conf[7]
     assert "Elementos visuais" in res_p2_conf[7]
 
@@ -325,7 +325,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     assert "posicionamento é expresso" in res_vazia_exp[4].lower()
 
     # Finaliza P3 -> salva no SQLite, dispara animacao de transicao + toast e avanca para o video 2
-    res_final = h["salvar_resposta_rotulador"]("Irônico ou sarcástico", res_p2_conf[-1])
+    res_final = h["salvar_resposta_rotulador"]("Irônico, sarcático ou humorístico", res_p2_conf[-1])
     sessao_v2 = res_final[-1]
     assert sessao_v2["etapa_anotacao"] == "posicao"
     assert sessao_v2["assignment_id"] != aid_v1
@@ -340,7 +340,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     assert len(df_anot) == 1
     assert df_anot.loc[0, "stance"] == "Contra"
     assert df_anot.loc[0, "modalidade_influente"] == "Elementos visuais"
-    assert df_anot.loc[0, "forma_expressao"] == "Irônico ou sarcástico"
+    assert df_anot.loc[0, "forma_expressao"] == "Irônico, sarcático ou humorístico"
 
 
 @pytest.mark.unit
@@ -436,7 +436,7 @@ def test_dashboard_admin_renderiza_visualizacoes_modalidade_e_forma_expressao() 
                 "video_duration": "20.0",
                 "assignment_id": "a2",
                 "modalidade_influente": "Áudio/transcrição do vídeo",
-                "forma_expressao": "Irônico ou sarcástico",
+                "forma_expressao": "Irônico, sarcático ou humorístico",
             },
         ]
     )
@@ -446,10 +446,15 @@ def test_dashboard_admin_renderiza_visualizacoes_modalidade_e_forma_expressao() 
     assert "Modalidade Influente × Forma de Expressão" in html_secao
     assert "Tempo mediano por forma de expressão" in html_secao
     assert "Texto na tela do vídeo" in html_secao
-    assert "Irônico ou sarcástico" in html_secao
-    assert "Sem posicionamento claro ou neutro" in OPCOES_FORMA_EXPRESSAO
-    assert "Sem posicionamento claro ou neutro" in html_secao
-    assert "Vídeo não relacionado ao target" in OPCOES_FORMA_EXPRESSAO
+    assert "Irônico, sarcático ou humorístico" in html_secao
+    assert OPCOES_FORMA_EXPRESSAO == (
+        "Explícito e direto",
+        "Implícito e indireto",
+        "Irônico, sarcático ou humorístico",
+        "Vídeo neutro ou sem posicionamento claro",
+        "Vídeo não relacionado ao target",
+    )
+    assert "Vídeo neutro ou sem posicionamento claro" in html_secao
     assert "Vídeo não relacionado ao target" in html_secao
 
     # Verifica integracao no dashboard completo + micro-tags na tabela de discordancias
@@ -472,11 +477,12 @@ def test_dashboard_admin_renderiza_visualizacoes_modalidade_e_forma_expressao() 
     )
     assert "multimodal-insights-section" in html_dash
     assert "vote-meta-pill" in html_dash
-    assert "Irônico ou sarcástico" in html_dash
+    assert "Irônico, sarcático ou humorístico" in html_dash
 
-    # Verifica estado vazio sem erros
+    # Verifica estado vazio sem erros e tarefa sem perguntas adicionais
     html_vazio = renderizar_analise_modalidade_expressao_html(pd.DataFrame())
     assert "Ainda não há respostas de modalidade" in html_vazio
+    assert renderizar_analise_modalidade_expressao_html(resultados_df, perguntas_adicionais=[]) == ""
 
 
 @pytest.mark.unit
@@ -491,3 +497,127 @@ def test_tipografia_tela_rotulacao_e_revisao_recolhida() -> None:
     rev_html = renderizar_revisao_etapas_html([(1, "posicao", "Pergunta 1", "A Favor")])
     assert "Alterar" in rev_html
     assert "A Favor" in rev_html
+
+
+@pytest.mark.unit
+def test_perguntas_personalizaveis_zero_adicionais_e_quarta_pergunta_custom(tmp_path: Path) -> None:
+    banco = BancoDadosSQLite(tmp_path / "custom_q.db")
+    repo_u = RepositorioUsuarios(banco)
+    repo_e = RepositorioEstudo(banco, repo_u)
+    auth = ServicoAutenticacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e, rodadas_bcrypt=4)
+    admin = ServicoAdministracao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    fila = ServicoFilaAnotacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+
+    u = auth.cadastrar_usuario("admin_custom", "SenhaForte123", email="custom@ufmg.br")
+
+    # 1) Tarefa com 0 perguntas adicionais -> salva direto apos P1
+    t_unica = admin.criar_nova_tarefa(
+        usuario_administrador_id=int(u["usuario_id"]),
+        pool_videos=_criar_pool_videos(),
+        quantidade_videos_principal=2,
+        numero_vagas=1,
+        codigo_convite="TOK-1Q01",
+        perguntas_adicionais=[],
+        permitir_admin_como_rotulador=True,
+    )
+    assert t_unica["perguntas_adicionais"] == []
+
+    app = construir_interface(servico_auth=auth, servico_fila=fila, servico_admin=admin)
+    h = _extrair_handlers(app)
+    sessao_base = {"usuario_id": int(u["usuario_id"]), "nome_usuario": "admin_custom", "nome_completo": ""}
+    res_abrir_1q = h["processar_acao_hub"](f"rotular:{t_unica['tarefa_id']}", sessao_base)
+    sessao_1q = res_abrir_1q[-1]
+    assert sessao_1q["perguntas_adicionais"] == []
+    assert "Pergunta 1/" not in str(res_abrir_1q[9])
+
+    res_salva_1q = h["salvar_resposta_rotulador"]("A Favor", sessao_1q)
+    assert "resposta salva com sucesso." in str(res_salva_1q[4]).lower()
+    df_1q = repo_e.carregar_anotacoes_tarefa_df(int(t_unica["tarefa_id"]))
+    assert len(df_1q) == 1
+    assert df_1q.loc[0, "stance"] == "A Favor"
+    assert df_1q.loc[0, "modalidade_influente"] == ""
+    assert df_1q.loc[0, "forma_expressao"] == ""
+
+    # 2) Tarefa com 4 perguntas (P1 + 3 adicionais customizadas) via handlers do wizard
+    add_res = h["adicionar_pergunta_wizard"](
+        2,
+        ["modalidade_influente", "forma_expressao", "", "", "", ""],
+        PERGUNTA_MODALIDADE_MIDIA, "\n".join(OPCOES_MODALIDADE_MIDIA),
+        PERGUNTA_FORMA_EXPRESSAO, "\n".join(OPCOES_FORMA_EXPRESSAO),
+    )
+    assert add_res[0] == 3
+    assert add_res[4]["visible"] is True
+
+    rem_res = h["remover_pergunta_wizard_0"](
+        3,
+        add_res[1],
+        PERGUNTA_MODALIDADE_MIDIA, "\n".join(OPCOES_MODALIDADE_MIDIA),
+        PERGUNTA_FORMA_EXPRESSAO, "\n".join(OPCOES_FORMA_EXPRESSAO),
+        "Qual emoção predomina?", "Raiva\nAlegria\nIndiferença",
+    )
+    assert rem_res[0] == 2
+    assert rem_res[1][0] == "forma_expressao"
+
+    rest_res = h["restaurar_perguntas_padrao_wizard"]()
+    assert rest_res[0] == 2
+    assert rest_res[1][:2] == ["modalidade_influente", "forma_expressao"]
+
+    t_custom = admin.criar_nova_tarefa(
+        usuario_administrador_id=int(u["usuario_id"]),
+        pool_videos=_criar_pool_videos(),
+        quantidade_videos_principal=2,
+        numero_vagas=1,
+        codigo_convite="TOK-4Q01",
+        perguntas_adicionais=[
+            {
+                "chave": "modalidade_influente",
+                "enunciado": PERGUNTA_MODALIDADE_MIDIA,
+                "opcoes": list(OPCOES_MODALIDADE_MIDIA),
+            },
+            {
+                "chave": "forma_expressao",
+                "enunciado": PERGUNTA_FORMA_EXPRESSAO,
+                "opcoes": list(OPCOES_FORMA_EXPRESSAO),
+            },
+            {
+                "chave": "emocao_predominante",
+                "enunciado": "Qual emoção predomina no vídeo?",
+                "opcoes": ["Raiva", "Alegria", "Indiferença"],
+            },
+        ],
+        permitir_admin_como_rotulador=True,
+    )
+    t4_id = int(t_custom["tarefa_id"])
+    assert len(t_custom["perguntas_adicionais"]) == 3
+
+    res_abrir_4q = h["processar_acao_hub"](f"rotular:{t4_id}", sessao_base)
+    assert "Pergunta 1/4" in str(res_abrir_4q[9])
+    r1 = h["salvar_resposta_rotulador"]("Contra", res_abrir_4q[-1])
+    assert "Pergunta 2/4" in r1[1]
+    r2 = h["salvar_resposta_rotulador"]("Texto na tela do vídeo", r1[-1])
+    assert "Pergunta 3/4" in r2[1]
+    r3 = h["salvar_resposta_rotulador"]("Implícito e indireto", r2[-1])
+    assert "Pergunta 4/4" in r3[1]
+    assert "Qual emoção predomina no vídeo?" in r3[1]
+    r4 = h["salvar_resposta_rotulador"]("Raiva", r3[-1])
+    assert "resposta salva com sucesso." in str(r4[4]).lower()
+
+    df_4q = repo_e.carregar_anotacoes_tarefa_df(t4_id)
+    assert len(df_4q) == 1
+    assert df_4q.loc[0, "stance"] == "Contra"
+    assert df_4q.loc[0, "modalidade_influente"] == "Texto na tela do vídeo"
+    assert df_4q.loc[0, "forma_expressao"] == "Implícito e indireto"
+    assert df_4q.loc[0, "emocao_predominante"] == "Raiva"
+
+    # Export CSV inclui a coluna customizada e dashboard renderiza o card da 4a pergunta
+    caminhos = admin.exportar_arquivos_console(t4_id, diretorio_destino=tmp_path / "exp_4q")
+    df_csv = pd.read_csv(caminhos.arquivo_resultados, dtype=str).fillna("")
+    assert "emocao_predominante" in df_csv.columns
+    assert df_csv.loc[0, "emocao_predominante"] == "Raiva"
+
+    html_4q = renderizar_analise_modalidade_expressao_html(
+        df_4q,
+        perguntas_adicionais=t_custom["perguntas_adicionais"],
+    )
+    assert "Qual emoção predomina no vídeo?" in html_4q
+    assert "Raiva" in html_4q

@@ -906,7 +906,7 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     controles.get_by_text("Pergunta 2/3").wait_for(timeout=10000)
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
     controles.get_by_text("Pergunta 3/3").wait_for(timeout=10000)
-    pagina_navegador.locator(".annotation-controls label", has_text="Irônico ou sarcástico").click()
+    pagina_navegador.locator(".annotation-controls label", has_text="Irônico, sarcático ou humorístico").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
     pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"1 de ")).wait_for(timeout=10000)
 
@@ -931,7 +931,7 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     assert linhas[0] == {
         "stance": "A Favor",
         "modalidade_influente": "Texto na tela do vídeo",
-        "forma_expressao": "Irônico ou sarcástico",
+        "forma_expressao": "Irônico, sarcático ou humorístico",
     }
     assert linhas[1] == {"stance": "Não sei", "modalidade_influente": "", "forma_expressao": ""}
     assert linhas[2] == {"stance": "Vídeo não carregou", "modalidade_influente": "", "forma_expressao": ""}
@@ -945,6 +945,60 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     assert "Modalidade de mídia que mais influenciou" in texto_multimodal
     assert "Como o posicionamento é expresso" in texto_multimodal
     assert "Modalidade Influente × Forma de Expressão" in texto_multimodal
+
+
+@pytest.mark.e2e
+def test_e2e_personalizacao_perguntas_no_wizard_e_rotulacao(
+    servidor_e2e: Tuple[str, str, str], pagina_navegador: Page
+) -> None:
+    """Valida criacao de tarefa removendo/adicionando perguntas complementares no wizard e rotulando com o protocolo customizado."""
+    url_base, _, _ = servidor_e2e
+    usuario = f"adm_qcustom_{int(time.time() * 1000) % 100000}"
+    _cadastrar_e_entrar_na_tarefa(pagina_navegador, url_base, usuario, "")
+
+    pagina_navegador.locator(".hub-plus-admin").click()
+    pagina_navegador.wait_for_selector(".wizard-extra-questions-box", timeout=10000)
+
+    #assert padrao carrega Pergunta 2 e Pergunta 3 padronizadas
+    assert "Qual a modalidade de mídia que MAIS influenciou a classificação?" in pagina_navegador.get_by_label("Enunciado da Pergunta 2").input_value()
+    assert "Vídeo neutro ou sem posicionamento claro" in pagina_navegador.get_by_label("Opções da Pergunta 3 (uma por linha)").input_value()
+
+    #act remove Pergunta 3 e adiciona nova pergunta customizada no lugar
+    pagina_navegador.get_by_role("button", name="Remover Pergunta 3").click()
+    pagina_navegador.locator(".wizard-extra-q-slot-1").wait_for(state="hidden", timeout=8000)
+
+    pagina_navegador.get_by_role("button", name="+ Adicionar Pergunta").click()
+    pagina_navegador.locator(".wizard-extra-q-slot-1").wait_for(state="visible", timeout=8000)
+    pagina_navegador.get_by_label("Enunciado da Pergunta 3").fill("Qual emoção predomina neste vídeo?")
+    pagina_navegador.get_by_label("Opções da Pergunta 3 (uma por linha)").fill("Raiva\nAlegria\nNeutro")
+
+    pagina_navegador.get_by_label("Título da Tarefa").fill("Protocolo Customizado E2E")
+    pagina_navegador.get_by_role("button", name=re.compile(r"3 · Vídeos")).click()
+    pagina_navegador.locator(".wizard-passo-3").wait_for(state="visible", timeout=8000)
+    pagina_navegador.get_by_role("button", name="Criar Tarefa e Atribuir Vagas").click()
+    pagina_navegador.locator(".wizard-feedback-slot .auth-inline-success").wait_for(state="visible", timeout=12000)
+
+    #act volta ao hub e inicia rotulacao da tarefa customizada
+    pagina_navegador.get_by_role("button", name=re.compile(r"Voltar ao Painel Principal")).first.click()
+    pagina_navegador.wait_for_selector(".hub-two-col", timeout=10000)
+    pagina_navegador.locator("tr", has_text="Protocolo Customizado E2E").locator(".hub-table-btn", has_text=re.compile(r"Iniciar|Continuar")).click()
+    pagina_navegador.wait_for_selector(".sensitive-warning-wrapper", timeout=10000)
+    pagina_navegador.get_by_role("button", name="Continuar").click()
+    pagina_navegador.wait_for_selector(".annotation-controls", timeout=10000)
+
+    controles = pagina_navegador.locator(".labeler-controls-column")
+    pagina_navegador.locator(".annotation-controls label", has_text="A Favor").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    controles.get_by_text("Pergunta 2/3").wait_for(timeout=10000)
+    pagina_navegador.locator(".annotation-controls label", has_text="Elementos visuais").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+
+    #assert 3a pergunta exibe o enunciado e opcoes personalizados
+    controles.get_by_text("Pergunta 3/3").wait_for(timeout=10000)
+    controles.get_by_text("Qual emoção predomina neste vídeo?").wait_for(timeout=10000)
+    pagina_navegador.locator(".annotation-controls label", has_text="Alegria").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    controles.get_by_text(re.compile(r"1 de ")).wait_for(timeout=10000)
 
 
 
