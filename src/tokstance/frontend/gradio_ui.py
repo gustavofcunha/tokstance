@@ -11,11 +11,16 @@ import pandas as pd
 
 from tokstance.backend.domain.models import (
     NOME_TAREFA_PADRAO,
+    OPCOES_FORMA_EXPRESSAO,
+    OPCOES_MODALIDADE_MIDIA,
     OPCOES_TAREFA_PADRAO,
+    PERGUNTA_FORMA_EXPRESSAO,
+    PERGUNTA_MODALIDADE_MIDIA,
     PERGUNTA_TAREFA_PADRAO,
     POOL_PRINCIPAL,
     POOL_RESERVA,
     chave_par_rotulos,
+    deve_pular_pergunta_modalidade,
     gerar_combinacoes_rotulos,
     limpar_usuarios,
 )
@@ -33,6 +38,8 @@ from tokstance.frontend.components import (
     formatar_pergunta_com_target,
     generate_progress_bar,
     render_video_card,
+    renderizar_pergunta_etapa_html,
+    renderizar_revisao_etapas_html,
     renderizar_toast_html,
     renderizar_visao_geral_acervo_html,
     video_outputs,
@@ -318,7 +325,7 @@ def construir_interface(
         gr.HTML(elem_classes="toast-slot", value=f"""
         <style>{APP_CSS}</style>
         <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-             onload="window.tokstanceAcao=function(tipo,id){{var el=document.querySelector('#tokstance_hub_trigger textarea, #tokstance_hub_trigger input'); if(el){{el.value=tipo+':'+id+':'+Date.now(); el.dispatchEvent(new Event('input',{{bubbles:true}})); el.dispatchEvent(new Event('change',{{bubbles:true}}));}}}}; window.tokstanceCopiar=function(t){{var ok=function(){{var d=document.createElement('div');d.className='tokstance-toast toast-sucesso toast-curto';var msg=(String(t||'').indexOf('http')===0)?'URL copiada para a área de transferência':'Código '+t+' copiado';d.innerHTML='<span class=toast-icone>✓</span><div class=toast-texto>'+msg+'</div>';document.body.appendChild(d);setTimeout(function(){{d.remove();}},3200);}};if(navigator.clipboard&&window.isSecureContext){{navigator.clipboard.writeText(t).then(ok);}}else{{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();ok();}}}}; window.tokstanceForcarMaiusculo=function(){{document.addEventListener('input',function(e){{if(e.target&&(e.target.matches('.campo-nome-maiusculo input')||e.target.closest('.campo-nome-maiusculo'))){{var inp=e.target.tagName==='INPUT'?e.target:e.target.querySelector('input');if(inp){{var s=inp.selectionStart,end=inp.selectionEnd;inp.value=inp.value.toUpperCase();if(s!==null&&end!==null){{inp.setSelectionRange(s,end);}}}}}}}},true);}}; window.tokstanceForcarMaiusculo(); window.tokstanceAcessibilidadeBotoes=function(){{var bCop=document.querySelector('#btn_copiar_codigo_wizard, .btn-icon-copiar'); if(bCop){{bCop.setAttribute('title','Copiar código de convite');bCop.setAttribute('aria-label','Copiar código de convite');}}}}; setInterval(window.tokstanceAcessibilidadeBotoes,1500); window.tokstanceAcessibilidadeBotoes();"
+             onload="window.tokstanceAcao=function(tipo,id){{var el=document.querySelector('#tokstance_hub_trigger textarea, #tokstance_hub_trigger input'); if(el){{el.value=tipo+':'+id+':'+Date.now(); el.dispatchEvent(new Event('input',{{bubbles:true}})); el.dispatchEvent(new Event('change',{{bubbles:true}}));}}}}; window.tokstanceEditarEtapa=function(etapa){{var el=document.querySelector('#tokstance_etapa_trigger textarea, #tokstance_etapa_trigger input'); if(el){{el.value=etapa+':'+Date.now(); el.dispatchEvent(new Event('input',{{bubbles:true}})); el.dispatchEvent(new Event('change',{{bubbles:true}}));}}}}; window.tokstanceCopiar=function(t){{var ok=function(){{var d=document.createElement('div');d.className='tokstance-toast toast-sucesso toast-curto';var msg=(String(t||'').indexOf('http')===0)?'URL copiada para a área de transferência':'Código '+t+' copiado';d.innerHTML='<span class=toast-icone>✓</span><div class=toast-texto>'+msg+'</div>';document.body.appendChild(d);setTimeout(function(){{d.remove();}},3200);}};if(navigator.clipboard&&window.isSecureContext){{navigator.clipboard.writeText(t).then(ok);}}else{{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();ok();}}}}; window.tokstanceForcarMaiusculo=function(){{document.addEventListener('input',function(e){{if(e.target&&(e.target.matches('.campo-nome-maiusculo input')||e.target.closest('.campo-nome-maiusculo'))){{var inp=e.target.tagName==='INPUT'?e.target:e.target.querySelector('input');if(inp){{var s=inp.selectionStart,end=inp.selectionEnd;inp.value=inp.value.toUpperCase();if(s!==null&&end!==null){{inp.setSelectionRange(s,end);}}}}}}}},true);}}; window.tokstanceForcarMaiusculo(); window.tokstanceAcessibilidadeBotoes=function(){{var bCop=document.querySelector('#btn_copiar_codigo_wizard, .btn-icon-copiar'); if(bCop){{bCop.setAttribute('title','Copiar código de convite');bCop.setAttribute('aria-label','Copiar código de convite');}}}}; setInterval(window.tokstanceAcessibilidadeBotoes,1500); window.tokstanceAcessibilidadeBotoes();"
              style="display:none;" />
         """)
 
@@ -340,6 +347,11 @@ def construir_interface(
         #action trigger across views
         tokstance_hub_trigger = gr.Textbox(
             elem_id="tokstance_hub_trigger",
+            elem_classes=["hidden-action-trigger"],
+            visible=True,
+        )
+        tokstance_etapa_trigger = gr.Textbox(
+            elem_id="tokstance_etapa_trigger",
             elem_classes=["hidden-action-trigger"],
             visible=True,
         )
@@ -680,10 +692,17 @@ def construir_interface(
                             with gr.Column(visible=False, elem_classes="annotation-controls") as painel_controles_anotacao:
                                 gr.HTML("<div class='labeler-warning-stack'><div>⏳ O player do TikTok pode demorar alguns segundos para carregar.</div><div>🔊 Certifique-se de que o som do vídeo está habilitado clicando no ícone de som do player do TikTok.</div></div>")
 
+                                rotulador_revisao_antes_html = gr.HTML(value="", elem_classes="step-review-host")
                                 rotulador_pergunta_html = gr.HTML()
                                 rotulador_radio = gr.Radio(choices=[], label="Selecione uma opção:", elem_classes="wrap-radio")
 
                                 btn_salvar_resposta = gr.Button("Salvar Resposta e Avançar", elem_classes="ufmg-btn")
+                                btn_voltar_pergunta = gr.Button(
+                                    "← Voltar à pergunta anterior",
+                                    visible=False,
+                                    elem_classes=["secondary-btn", "labeler-back-step-btn"],
+                                )
+                                rotulador_revisao_depois_html = gr.HTML(value="", elem_classes="step-review-host")
                                 btn_erro_video = gr.Button("O vídeo não carregou", elem_classes=["error-btn", "btn-icon-alerta"])
 
 
@@ -764,7 +783,24 @@ def construir_interface(
         saidas_formularios = campos_acesso + [recuperar_passo_identificador, recuperar_passo_codigo, recuperar_passo_senha]
 
         def sessao_vazia() -> Dict[str, Any]:
-            return {"usuario_id": None, "nome_usuario": "", "nome_completo": "", "tarefa_ativa_id": None, "login_time": 0.0, "start_time": 0.0, "assignment_id": "", "pergunta_template": "", "opcoes_posicao": [], "previous_target": ""}
+            return {
+                "usuario_id": None,
+                "nome_usuario": "",
+                "nome_completo": "",
+                "tarefa_ativa_id": None,
+                "login_time": 0.0,
+                "start_time": 0.0,
+                "assignment_id": "",
+                "pergunta_template": "",
+                "opcoes_posicao": [],
+                "previous_target": "",
+                "etapa_anotacao": "posicao",
+                "posicao_selecionada": "",
+                "modalidade_selecionada": "",
+                "expressao_selecionada": "",
+                "pergunta_posicao_texto": "",
+                "pergunta_posicao_html": "",
+            }
 
         def formularios_limpos(usuario_padrao: str = "") -> List[Any]:
             #reset form inputs and collapse recovery steps
@@ -816,6 +852,12 @@ def construir_interface(
                 "pergunta_template": "",
                 "opcoes_posicao": [],
                 "previous_target": "",
+                "etapa_anotacao": "posicao",
+                "posicao_selecionada": "",
+                "modalidade_selecionada": "",
+                "expressao_selecionada": "",
+                "pergunta_posicao_texto": "",
+                "pergunta_posicao_html": "",
             }
             h_adm, h_rot, saudacao = atualizar_visoes_hub(sessao)
             return (
@@ -1270,8 +1312,12 @@ def construir_interface(
             target = str(video_item.get("target", "") or "").strip()
             texto_pergunta = formatar_pergunta_com_target(pergunta_template, target)
             target_mudou = (posicao == 0) or bool(previous_target and previous_target != target)
-            transicao_classe = " target-transition" if target_mudou else ""
-            pergunta_html = f'<div class="target-question{transicao_classe}"><strong>{texto_pergunta}</strong></div>'
+            pergunta_html = renderizar_pergunta_etapa_html(
+                texto_pergunta=texto_pergunta,
+                etapa_atual=1,
+                total_etapas=3,
+                target_transition=target_mudou,
+            )
             pb = generate_progress_bar(posicao, total)
             v_html = render_video_card(
                 video_item,
@@ -1321,6 +1367,14 @@ def construir_interface(
             sessao_atualizada["pergunta_template"] = pergunta
             sessao_atualizada["opcoes_posicao"] = opcoes
             sessao_atualizada["previous_target"] = novo_target
+            sessao_atualizada["etapa_anotacao"] = "posicao"
+            sessao_atualizada["posicao_selecionada"] = ""
+            sessao_atualizada["modalidade_selecionada"] = ""
+            sessao_atualizada["expressao_selecionada"] = ""
+            sessao_atualizada["pergunta_posicao_texto"] = (
+                formatar_pergunta_com_target(pergunta, novo_target) if vid else ""
+            )
+            sessao_atualizada["pergunta_posicao_html"] = p_html
 
             controles_visiveis = not exibir_aviso and not estado_f["concluida"]
 
@@ -1363,41 +1417,300 @@ def construir_interface(
                 sessao_atualizada,
             )
 
+        def _montar_paineis_revisao(
+            sessao: Dict[str, Any],
+            etapa_ativa: str,
+        ) -> Tuple[str, str]:
+            """Monta cartoes recolhidos acima (antes) e abaixo (depois) da pergunta expandida."""
+            ordem = ("posicao", "modalidade", "expressao")
+            idx_ativo = ordem.index(etapa_ativa) if etapa_ativa in ordem else 0
+            pergunta_pos_txt = str(sessao.get("pergunta_posicao_texto", "") or "").strip()
+            if not pergunta_pos_txt:
+                pergunta_pos_txt = formatar_pergunta_com_target(
+                    sessao.get("pergunta_template", ""),
+                    str(sessao.get("previous_target", "") or ""),
+                )
+            mapa_etapas = [
+                (1, "posicao", pergunta_pos_txt, str(sessao.get("posicao_selecionada", "") or "").strip()),
+                (2, "modalidade", PERGUNTA_MODALIDADE_MIDIA, str(sessao.get("modalidade_selecionada", "") or "").strip()),
+                (3, "expressao", PERGUNTA_FORMA_EXPRESSAO, str(sessao.get("expressao_selecionada", "") or "").strip()),
+            ]
+            antes = [item for idx, item in enumerate(mapa_etapas) if idx < idx_ativo and item[3]]
+            depois = [item for idx, item in enumerate(mapa_etapas) if idx > idx_ativo and item[3]]
+            return (
+                renderizar_revisao_etapas_html(antes, titulo_aria="Respostas anteriores"),
+                renderizar_revisao_etapas_html(depois, titulo_aria="Demais respostas já selecionadas"),
+            )
+
+        def _abrir_etapa_expandida(
+            etapa_destino: str,
+            sessao_atualizada: Dict[str, Any],
+        ) -> Tuple[Any, Any, Any, Any, Any, Any, Dict[str, Any]]:
+            """Expande a etapa desejada com sua resposta atual pre-selecionada e recolhe as demais."""
+            opcoes_posicao = list(sessao_atualizada.get("opcoes_posicao", []) or [])
+            sessao_atualizada["etapa_anotacao"] = etapa_destino
+            revisao_antes, revisao_depois = _montar_paineis_revisao(sessao_atualizada, etapa_destino)
+
+            if etapa_destino == "posicao":
+                pergunta_html = str(sessao_atualizada.get("pergunta_posicao_html", "") or "")
+                val_pos = str(sessao_atualizada.get("posicao_selecionada", "") or "")
+                return (
+                    revisao_antes,
+                    pergunta_html if pergunta_html else gr.update(),
+                    gr.update(choices=opcoes_posicao, value=val_pos if val_pos in opcoes_posicao else None),
+                    revisao_depois,
+                    gr.update(visible=False),
+                    gr.update(visible=True),
+                    sessao_atualizada,
+                )
+
+            if etapa_destino == "modalidade":
+                val_mod = str(sessao_atualizada.get("modalidade_selecionada", "") or "")
+                pergunta_html = renderizar_pergunta_etapa_html(
+                    texto_pergunta=PERGUNTA_MODALIDADE_MIDIA,
+                    etapa_atual=2,
+                    total_etapas=3,
+                )
+                return (
+                    revisao_antes,
+                    pergunta_html,
+                    gr.update(
+                        choices=list(OPCOES_MODALIDADE_MIDIA),
+                        value=val_mod if val_mod in OPCOES_MODALIDADE_MIDIA else None,
+                    ),
+                    revisao_depois,
+                    gr.update(visible=True),
+                    gr.update(visible=False),
+                    sessao_atualizada,
+                )
+
+            val_exp = str(sessao_atualizada.get("expressao_selecionada", "") or "")
+            pergunta_html = renderizar_pergunta_etapa_html(
+                texto_pergunta=PERGUNTA_FORMA_EXPRESSAO,
+                etapa_atual=3,
+                total_etapas=3,
+            )
+            return (
+                revisao_antes,
+                pergunta_html,
+                gr.update(
+                    choices=list(OPCOES_FORMA_EXPRESSAO),
+                    value=val_exp if val_exp in OPCOES_FORMA_EXPRESSAO else None,
+                ),
+                revisao_depois,
+                gr.update(visible=True),
+                gr.update(visible=False),
+                sessao_atualizada,
+            )
+
+        def editar_etapa_rotulador(
+            comando: str,
+            escolha_em_tela: str,
+            sessao: Dict[str, Any],
+        ) -> Tuple[Any, Any, Any, Any, Any, Any, Dict[str, Any]]:
+            """Expande uma etapa recolhida ao clicar em Alterar, recolhendo as demais respondidas."""
+            if not comando or not sessao.get("tarefa_ativa_id"):
+                return gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), sessao
+            etapa_destino = str(comando).split(":", 1)[0].strip()
+            if etapa_destino not in ("posicao", "modalidade", "expressao"):
+                return gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), sessao
+
+            sessao_atualizada = dict(sessao)
+            etapa_anterior = str(sessao_atualizada.get("etapa_anotacao", "posicao") or "posicao")
+            opcoes_posicao = list(sessao_atualizada.get("opcoes_posicao", []) or [])
+            escolha_limpa = str(escolha_em_tela or "").strip()
+
+            # Preserva eventual selecao ja feita na etapa ativa antes de recolhe-la
+            if etapa_anterior == "posicao" and escolha_limpa and (not opcoes_posicao or escolha_limpa in opcoes_posicao):
+                sessao_atualizada["posicao_selecionada"] = escolha_limpa
+            elif etapa_anterior == "modalidade" and escolha_limpa in OPCOES_MODALIDADE_MIDIA:
+                sessao_atualizada["modalidade_selecionada"] = escolha_limpa
+            elif etapa_anterior == "expressao" and escolha_limpa in OPCOES_FORMA_EXPRESSAO:
+                sessao_atualizada["expressao_selecionada"] = escolha_limpa
+
+            return _abrir_etapa_expandida(etapa_destino, sessao_atualizada)
+
+        def voltar_pergunta_posicao(
+            sessao: Dict[str, Any],
+        ) -> Tuple[Any, Any, Any, Any, Any, Any, Dict[str, Any]]:
+            etapa_atual = str(sessao.get("etapa_anotacao", "posicao") or "posicao")
+            sessao_atualizada = dict(sessao)
+            if etapa_atual == "expressao":
+                return _abrir_etapa_expandida("modalidade", sessao_atualizada)
+            return _abrir_etapa_expandida("posicao", sessao_atualizada)
+
         @_com_toast(4)
         def salvar_resposta_rotulador(
             escolha_posicao: str,
             sessao: Dict[str, Any],
-        ) -> Tuple[str, str, str, Any, str, Any, Dict[str, Any]]:
+        ) -> Tuple[Any, Any, Any, Any, str, Any, Any, Any, Any, Any, Dict[str, Any]]:
             t_id = sessao.get("tarefa_ativa_id")
             nome_u = sessao.get("nome_usuario", "")
             as_id = sessao.get("assignment_id", "")
             if not t_id or not nome_u:
-                return "", "", "", gr.update(), "⚠️ Sessão de tarefa inválida.", gr.update(), sessao
+                return "", "", "", gr.update(), "⚠️ Sessão de tarefa inválida.", gr.update(), gr.update(), gr.update(), "", "", sessao
 
-            if not escolha_posicao:
+            etapa_atual = str(sessao.get("etapa_anotacao", "posicao") or "posicao")
+            opcoes_posicao = list(sessao.get("opcoes_posicao", []) or [])
+            pergunta_pos_txt = str(sessao.get("pergunta_posicao_texto", "") or "").strip()
+            if not pergunta_pos_txt:
+                pergunta_pos_txt = formatar_pergunta_com_target(
+                    sessao.get("pergunta_template", ""),
+                    str(sessao.get("previous_target", "") or ""),
+                )
+
+            if etapa_atual == "posicao":
+                if not escolha_posicao:
+                    return (
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        "⚠️ Selecione uma opção antes de salvar.",
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        sessao,
+                    )
+
+                if opcoes_posicao and escolha_posicao not in opcoes_posicao:
+                    return (
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        f"⚠️ A resposta '{escolha_posicao}' não pertence às opções desta tarefa.",
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        sessao,
+                    )
+
+                # Avanca para a pergunta 2 (modalidade), exceto para "nao sei" ou "video nao carregou"
+                if not deve_pular_pergunta_modalidade(escolha_posicao):
+                    escolha_limpa = str(escolha_posicao).strip()
+                    sessao_atualizada = dict(sessao)
+                    sessao_atualizada["posicao_selecionada"] = escolha_limpa
+                    sessao_atualizada["pergunta_posicao_texto"] = pergunta_pos_txt
+                    rev_antes, perg_html, radio_upd, rev_depois, voltar_upd, erro_upd, sessao_atualizada = _abrir_etapa_expandida(
+                        "modalidade", sessao_atualizada
+                    )
+                    return (
+                        gr.update(),
+                        perg_html,
+                        gr.update(),
+                        radio_upd,
+                        "",
+                        gr.update(visible=True),
+                        voltar_upd,
+                        erro_upd,
+                        rev_antes,
+                        rev_depois,
+                        sessao_atualizada,
+                    )
+
+                posicao_final = str(escolha_posicao).strip()
+                modalidade_final = ""
+                forma_final = ""
+            elif etapa_atual == "modalidade":
+                if not escolha_posicao:
+                    return (
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        "⚠️ Selecione a modalidade de mídia que mais influenciou a classificação antes de avançar.",
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        sessao,
+                    )
+                if escolha_posicao not in OPCOES_MODALIDADE_MIDIA:
+                    return (
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        f"⚠️ A modalidade '{escolha_posicao}' não pertence às opções válidas.",
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        sessao,
+                    )
+                modalidade_sel = str(escolha_posicao).strip()
+                sessao_atualizada = dict(sessao)
+                sessao_atualizada["modalidade_selecionada"] = modalidade_sel
+                sessao_atualizada["pergunta_posicao_texto"] = pergunta_pos_txt
+                rev_antes, perg_html, radio_upd, rev_depois, voltar_upd, erro_upd, sessao_atualizada = _abrir_etapa_expandida(
+                    "expressao", sessao_atualizada
+                )
                 return (
                     gr.update(),
+                    perg_html,
                     gr.update(),
-                    gr.update(),
-                    gr.update(),
-                    "⚠️ Selecione uma opção antes de salvar.",
-                    gr.update(),
-                    sessao,
+                    radio_upd,
+                    "",
+                    gr.update(visible=True),
+                    voltar_upd,
+                    erro_upd,
+                    rev_antes,
+                    rev_depois,
+                    sessao_atualizada,
                 )
+            else:
+                if not escolha_posicao:
+                    return (
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        "⚠️ Selecione como o posicionamento é expresso no vídeo antes de salvar.",
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        sessao,
+                    )
+                if escolha_posicao not in OPCOES_FORMA_EXPRESSAO:
+                    return (
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        f"⚠️ A forma de expressão '{escolha_posicao}' não pertence às opções válidas.",
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        gr.update(),
+                        sessao,
+                    )
+                posicao_final = str(sessao.get("posicao_selecionada", "") or "").strip()
+                modalidade_final = str(sessao.get("modalidade_selecionada", "") or "").strip()
+                forma_final = str(escolha_posicao).strip()
 
             agora = time.time()
             start_t = sessao.get("start_time", agora)
-            login_t = sessao.get("login_time", agora)
             tempo_analise = max(0.1, agora - start_t)
-            tempo_login = max(0.0, agora - login_t)
 
             try:
                 fila.salvar_anotacao_e_avancar(
                     tarefa_id=int(t_id),
                     nome_usuario=nome_u,
                     assignment_id=as_id,
-                    posicao=escolha_posicao,
+                    posicao=posicao_final,
                     tempo_analise_segundos=tempo_analise,
+                    modalidade_influente=modalidade_final,
+                    forma_expressao=forma_final,
                 )
             except Exception as exc:
                 return (
@@ -1407,6 +1720,10 @@ def construir_interface(
                     gr.update(),
                     f"⚠️ {str(exc)}",
                     gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
                     sessao,
                 )
 
@@ -1414,12 +1731,14 @@ def construir_interface(
             pos = estado_f["posicao_concluida"]
             tot = estado_f["total_videos"]
             vid = estado_f["video_atual"]
+            opcoes_proxima = list(estado_f.get("opcoes_posicao", []) or opcoes_posicao)
+            pergunta_tpl = str(sessao.get("pergunta_template", "") or estado_f.get("pergunta", ""))
             prev_t = sessao.get("previous_target", "") or str(estado_f.get("target_anterior", "") or "")
             v_html, p_html, pb, novo_target = renderizar_video_rotulador(
                 video_item=vid,
                 posicao=pos,
                 total=tot,
-                pergunta_template=sessao.get("pergunta_template", ""),
+                pergunta_template=pergunta_tpl,
                 previous_target=prev_t,
                 tarefa_titulo=str(sessao.get("tarefa_titulo", "") or estado_f.get("titulo", "")),
                 rotulador_nome=str(nome_u),
@@ -1429,31 +1748,42 @@ def construir_interface(
             sessao_atualizada["start_time"] = time.time()
             sessao_atualizada["assignment_id"] = vid.get("assignment_id", "") if vid else ""
             sessao_atualizada["previous_target"] = novo_target
+            sessao_atualizada["opcoes_posicao"] = opcoes_proxima
+            sessao_atualizada["etapa_anotacao"] = "posicao"
+            sessao_atualizada["posicao_selecionada"] = ""
+            sessao_atualizada["modalidade_selecionada"] = ""
+            sessao_atualizada["expressao_selecionada"] = ""
+            sessao_atualizada["pergunta_posicao_texto"] = (
+                formatar_pergunta_com_target(pergunta_tpl, novo_target) if vid else ""
+            )
+            sessao_atualizada["pergunta_posicao_html"] = p_html
             controles_visiveis = not estado_f["concluida"]
 
             return (
                 v_html,
                 p_html,
                 pb,
-                gr.update(value=None),
+                gr.update(choices=opcoes_proxima, value=None),
                 "",
                 gr.update(visible=controles_visiveis),
+                gr.update(visible=False),
+                gr.update(visible=True),
+                "",
+                "",
                 sessao_atualizada,
             )
 
         @_com_toast(4)
-        def reportar_erro_rotulador(sessao: Dict[str, Any]) -> Tuple[str, str, str, Any, str, Any, Dict[str, Any]]:
+        def reportar_erro_rotulador(sessao: Dict[str, Any]) -> Tuple[Any, Any, Any, Any, str, Any, Any, Any, Any, Any, Dict[str, Any]]:
             t_id = sessao.get("tarefa_ativa_id")
             nome_u = sessao.get("nome_usuario", "")
             as_id = sessao.get("assignment_id", "")
             if not t_id or not nome_u:
-                return "", "", "", gr.update(), "⚠️ Sessão de tarefa inválida.", gr.update(), sessao
+                return "", "", "", gr.update(), "⚠️ Sessão de tarefa inválida.", gr.update(), gr.update(), gr.update(), "", "", sessao
 
             agora = time.time()
             start_t = sessao.get("start_time", agora)
-            login_t = sessao.get("login_time", agora)
             tempo_analise = max(0.1, agora - start_t)
-            tempo_login = max(0.0, agora - login_t)
 
             try:
                 fila.reportar_erro_video(
@@ -1470,6 +1800,10 @@ def construir_interface(
                     gr.update(),
                     f"⚠️ {str(exc)}",
                     gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
                     sessao,
                 )
 
@@ -1477,12 +1811,14 @@ def construir_interface(
             pos = estado_f["posicao_concluida"]
             tot = estado_f["total_videos"]
             vid = estado_f["video_atual"]
+            opcoes_proxima = list(estado_f.get("opcoes_posicao", []) or sessao.get("opcoes_posicao", []))
+            pergunta_tpl = str(sessao.get("pergunta_template", "") or estado_f.get("pergunta", ""))
             prev_t = sessao.get("previous_target", "") or str(estado_f.get("target_anterior", "") or "")
             v_html, p_html, pb, novo_target = renderizar_video_rotulador(
                 video_item=vid,
                 posicao=pos,
                 total=tot,
-                pergunta_template=sessao.get("pergunta_template", ""),
+                pergunta_template=pergunta_tpl,
                 previous_target=prev_t,
                 tarefa_titulo=str(sessao.get("tarefa_titulo", "") or estado_f.get("titulo", "")),
                 rotulador_nome=str(nome_u),
@@ -1492,15 +1828,28 @@ def construir_interface(
             sessao_atualizada["start_time"] = time.time()
             sessao_atualizada["assignment_id"] = vid.get("assignment_id", "") if vid else ""
             sessao_atualizada["previous_target"] = novo_target
+            sessao_atualizada["opcoes_posicao"] = opcoes_proxima
+            sessao_atualizada["etapa_anotacao"] = "posicao"
+            sessao_atualizada["posicao_selecionada"] = ""
+            sessao_atualizada["modalidade_selecionada"] = ""
+            sessao_atualizada["expressao_selecionada"] = ""
+            sessao_atualizada["pergunta_posicao_texto"] = (
+                formatar_pergunta_com_target(pergunta_tpl, novo_target) if vid else ""
+            )
+            sessao_atualizada["pergunta_posicao_html"] = p_html
             controles_visiveis = not estado_f["concluida"]
 
             return (
                 v_html,
                 p_html,
                 pb,
-                gr.update(value=None),
+                gr.update(choices=opcoes_proxima, value=None),
                 "⚠️ O vídeo reportado com erro foi substituído por uma reserva da mesma classe.",
                 gr.update(visible=controles_visiveis),
+                gr.update(visible=False),
+                gr.update(visible=True),
+                "",
+                "",
                 sessao_atualizada,
             )
 
@@ -1619,6 +1968,7 @@ def construir_interface(
         nomes_saida_hub = [
             "painel_hub", "painel_wizard", "painel_rotulador", "painel_admin", "painel_aviso", "painel_controles",
             "radio", "cabecalho", "video", "pergunta", "progresso",
+            "revisao_antes", "revisao_depois", "btn_voltar_pergunta", "btn_erro_video",
             "adm_titulo", "adm_config", "adm_status", "adm_dashboard",
             "adm_res", "adm_err", "adm_agr", "adm_tabela",
             "hub_admin", "hub_rot", "saudacao", "toast", "sessao",
@@ -1626,6 +1976,7 @@ def construir_interface(
         saidas_hub = [
             painel_hub, painel_wizard, painel_rotulador, painel_admin, painel_aviso_sensivel, painel_controles_anotacao,
             rotulador_radio, rotulador_cabecalho, rotulador_video_html, rotulador_pergunta_html, rotulador_progresso,
+            rotulador_revisao_antes_html, rotulador_revisao_depois_html, btn_voltar_pergunta, btn_erro_video,
             admin_titulo_tarefa, admin_configuracao_view, admin_visao_acervo_html, admin_dashboard_html,
             admin_download_resultados, admin_download_erros, admin_download_concordancia,
             admin_tabela_atribuicoes,
@@ -1647,7 +1998,10 @@ def construir_interface(
                 return montar_saida_hub(
                     painel_hub=p_hub, painel_wizard=gr.update(visible=False), painel_rotulador=p_rot,
                     painel_aviso=p_aviso, painel_controles=p_ctrl, radio=r_radio, cabecalho=r_cab,
-                    video=v_html, pergunta=p_html, progresso=pb, sessao=sessao_nova,
+                    video=v_html, pergunta=p_html, progresso=pb,
+                    revisao_antes="", revisao_depois="",
+                    btn_voltar_pergunta=gr.update(visible=False), btn_erro_video=gr.update(visible=True),
+                    sessao=sessao_nova,
                 )
 
             if acao == "admin":
@@ -1996,6 +2350,38 @@ def construir_interface(
                 rotulador_radio,
                 rotulador_mensagem,
                 painel_controles_anotacao,
+                btn_voltar_pergunta,
+                btn_erro_video,
+                rotulador_revisao_antes_html,
+                rotulador_revisao_depois_html,
+                estado_sessao,
+            ],
+        )
+
+        btn_voltar_pergunta.click(
+            voltar_pergunta_posicao,
+            inputs=[estado_sessao],
+            outputs=[
+                rotulador_revisao_antes_html,
+                rotulador_pergunta_html,
+                rotulador_radio,
+                rotulador_revisao_depois_html,
+                btn_voltar_pergunta,
+                btn_erro_video,
+                estado_sessao,
+            ],
+        )
+
+        tokstance_etapa_trigger.change(
+            editar_etapa_rotulador,
+            inputs=[tokstance_etapa_trigger, rotulador_radio, estado_sessao],
+            outputs=[
+                rotulador_revisao_antes_html,
+                rotulador_pergunta_html,
+                rotulador_radio,
+                rotulador_revisao_depois_html,
+                btn_voltar_pergunta,
+                btn_erro_video,
                 estado_sessao,
             ],
         )
@@ -2010,6 +2396,10 @@ def construir_interface(
                 rotulador_radio,
                 rotulador_mensagem,
                 painel_controles_anotacao,
+                btn_voltar_pergunta,
+                btn_erro_video,
+                rotulador_revisao_antes_html,
+                rotulador_revisao_depois_html,
                 estado_sessao,
             ],
         )
