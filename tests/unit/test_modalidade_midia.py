@@ -331,7 +331,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     assert sessao_v2["assignment_id"] != aid_v1
     assert "video-card-enter" in str(res_final[0])
     assert "progress-new-video-pill" not in str(res_final[2])
-    assert "próximo vídeo" in str(res_final[4]).lower()
+    assert "resposta salva com sucesso." in str(res_final[4]).lower()
     assert res_final[7] == ""
     assert res_final[8] == ""
     assert res_final[6]["visible"] is True

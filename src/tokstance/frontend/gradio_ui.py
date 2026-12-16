@@ -1734,7 +1734,7 @@ def construir_interface(
             sessao_atualizada["pergunta_posicao_html"] = p_html
             controles_visiveis = not estado_f["concluida"]
             msg_transicao = (
-                f"✅ Resposta salva! Próximo vídeo ({pos + 1} de {tot})."
+                "✅ Resposta salva com sucesso."
                 if not estado_f["concluida"]
                 else "✅ Última resposta salva! Você concluiu todos os vídeos da fila."
             )
