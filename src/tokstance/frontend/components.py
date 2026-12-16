@@ -216,7 +216,7 @@ def renderizar_pergunta_etapa_html(
     return (
         f"<div class='step-indicator-row'>"
         f"<div class='step-dots' aria-hidden='true'>{''.join(pontos)}</div>"
-        f"<span class='step-indicator-label'>Etapa {etapa_atual}/{total_etapas}</span>"
+        f"<span class='step-indicator-label'>Pergunta {etapa_atual}/{total_etapas}</span>"
         f"</div>"
         f"<div class='target-question{transicao_classe}'><strong>{texto_pergunta}</strong></div>"
     )

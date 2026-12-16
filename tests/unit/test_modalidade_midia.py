@@ -266,7 +266,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
         rev_antes_s2, rev_depois_s2, sessao_s2,
     ) = res_s1
     assert PERGUNTA_MODALIDADE_MIDIA in perg_s2
-    assert "Etapa 2/3" in perg_s2
+    assert "Pergunta 2/3" in perg_s2
     assert [c[0] if isinstance(c, tuple) else c for c in radio_s2["choices"]] == list(OPCOES_MODALIDADE_MIDIA)
     assert "A Favor" in rev_antes_s2
     assert "tokstanceEditarEtapa('posicao')" in rev_antes_s2
@@ -286,7 +286,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
         rev_antes_s3, rev_depois_s3, sessao_s3,
     ) = res_s2
     assert PERGUNTA_FORMA_EXPRESSAO in perg_s3
-    assert "Etapa 3/3" in perg_s3
+    assert "Pergunta 3/3" in perg_s3
     assert [c[0] if isinstance(c, tuple) else c for c in radio_s3["choices"]] == list(OPCOES_FORMA_EXPRESSAO)
     assert "A Favor" in rev_antes_s3
     assert "Áudio/transcrição do vídeo" in rev_antes_s3
@@ -301,7 +301,7 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     res_edit_p1 = h["editar_etapa_rotulador"]("posicao:123", "Implícito / indireto", sessao_s3)
     rev_antes_e1, perg_e1, radio_e1, rev_depois_e1, erro_e1, sessao_e1 = res_edit_p1
     assert rev_antes_e1 == ""
-    assert "Etapa 1/3" in perg_e1
+    assert "Pergunta 1/3" in perg_e1
     assert radio_e1["value"] == "A Favor"
     assert "Áudio/transcrição do vídeo" in rev_depois_e1
     assert "Implícito / indireto" in rev_depois_e1

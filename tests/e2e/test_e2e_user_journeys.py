@@ -900,12 +900,12 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
 
     #act clica em Alterar na P1 -> P1 expande e P2 encolhe abaixo
     pagina_navegador.locator(".step-review-item[data-step='posicao'] .step-review-edit-btn").click()
-    controles.get_by_text("Etapa 1/3").wait_for(timeout=10000)
+    controles.get_by_text("Pergunta 1/3").wait_for(timeout=10000)
     pagina_navegador.locator(".annotation-controls label", has_text="A Favor").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
-    controles.get_by_text("Etapa 2/3").wait_for(timeout=10000)
+    controles.get_by_text("Pergunta 2/3").wait_for(timeout=10000)
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
-    controles.get_by_text("Etapa 3/3").wait_for(timeout=10000)
+    controles.get_by_text("Pergunta 3/3").wait_for(timeout=10000)
     pagina_navegador.locator(".annotation-controls label", has_text="Irônico ou sarcástico").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
     pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"1 de ")).wait_for(timeout=10000)
