@@ -376,8 +376,18 @@ def test_e2e_anotacao_completa_e_avanco_da_barra_de_progresso(
     pagina_navegador.get_by_role("button", name="Continuar").click()
     pagina_navegador.wait_for_selector(".annotation-controls", state="visible", timeout=10000)
 
-    #act select stance option and save
+    #act select stance option and advance through modality (P2) and expression (P3)
     pagina_navegador.locator("label", has_text="A Favor").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+
+    #assert modality question appears with collapsed review of P1
+    pagina_navegador.locator(".annotation-controls").get_by_text("Qual a modalidade de mídia que MAIS influenciou a classificação?").wait_for(timeout=10000)
+    pagina_navegador.locator("label", has_text="Áudio/transcrição do vídeo").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+
+    #assert expression question (P3) appears with collapsed review of P1 and P2
+    pagina_navegador.locator(".annotation-controls").get_by_text("Como o posicionamento é expresso neste vídeo?").wait_for(timeout=10000)
+    pagina_navegador.locator("label", has_text="Explícito e direto").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
 
     #assert progress bar advances
@@ -697,6 +707,12 @@ def test_e2e_redefinicao_senha_preserva_tarefas_administradas_atribuidas_e_progr
 
     pagina_navegador.locator("label", has_text="A Favor").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    pagina_navegador.locator(".annotation-controls").get_by_text("Qual a modalidade de mídia que MAIS influenciou a classificação?").wait_for(timeout=10000)
+    pagina_navegador.locator("label", has_text="Elementos visuais").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    pagina_navegador.locator(".annotation-controls").get_by_text("Como o posicionamento é expresso neste vídeo?").wait_for(timeout=10000)
+    pagina_navegador.locator("label", has_text="Explícito e direto").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
 
     #aguarda avanco da barra de progresso para 1 de N
     pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"1 de ")).wait_for(timeout=10000)
@@ -801,6 +817,130 @@ def test_e2e_cadastro_solicita_nome_completo_persiste_maiusculo_e_email_limpo(
     assert registro is not None
     assert registro["nome_completo"] == "CARLOS EDUARDO DA SILVA"
     assert registro["email"] == f"{usuario_teste}@ufmg.br"
+
+
+@pytest.mark.e2e
+def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
+    servidor_e2e: Tuple[str, str, str], pagina_navegador: Page
+) -> None:
+    #arrange cria tarefa com opcoes incluindo "Não sei" e "Vídeo não carregou"
+    url_base, _, caminho_banco = servidor_e2e
+    usuario = f"rot_mod_{int(time.time() * 1000) % 100000}"
+    _cadastrar_e_entrar_na_tarefa(pagina_navegador, url_base, usuario, "")
+
+    banco = BancoDadosSQLite(Path(caminho_banco) / "tokstance.db")
+    repo_u = RepositorioUsuarios(banco)
+    repo_e = RepositorioEstudo(banco, repo_usuarios=repo_u)
+    servico_admin = ServicoAdministracao(banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    u_row = repo_u.buscar_por_nome_usuario(usuario)
+    assert u_row is not None
+
+    pool_p = pd.read_csv(Path(caminho_banco) / "videos.csv", dtype=str).fillna("")
+    tarefa = servico_admin.criar_nova_tarefa(
+        usuario_administrador_id=int(u_row["usuario_id"]),
+        pool_videos=pool_p,
+        quantidade_videos_principal=4,
+        titulo="Estudo Modalidade E2E",
+        pergunta="Qual a posição expressa no vídeo em relação ao target?",
+        opcoes_posicao=["Contra", "A Favor", "Neutro", "Não sei", "Vídeo não carregou"],
+        numero_vagas=1,
+        percentual_sobreposicao=0.0,
+        codigo_convite=f"TOK-M{int(time.time() * 1000) % 100000}",
+        permitir_admin_como_rotulador=True,
+    )
+    t_id = int(tarefa["tarefa_id"])
+
+    #recarrega hub e abre rotulacao da nova tarefa
+    pagina_navegador.reload()
+    pagina_navegador.wait_for_selector(".auth-card", timeout=10000)
+    pagina_navegador.get_by_label("Nome de Usuário").first.fill(usuario)
+    pagina_navegador.get_by_label("Senha de Acesso").first.fill("senha12345")
+    pagina_navegador.get_by_role("button", name="Entrar no Sistema").click()
+    pagina_navegador.wait_for_selector(".hub-header-bar", timeout=10000)
+
+    pagina_navegador.locator(".hub-table-btn", has_text="Rotulação").first.click()
+    pagina_navegador.wait_for_selector(".sensitive-warning-wrapper", timeout=10000)
+    pagina_navegador.get_by_role("button", name="Continuar").click()
+    pagina_navegador.wait_for_selector(".annotation-controls", state="visible", timeout=10000)
+
+    #act video 1: seleciona "Contra" -> dispara P2 (modalidade) com P1 recolhida acima
+    pagina_navegador.locator(".annotation-controls label", has_text="Contra").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+
+    controles = pagina_navegador.locator(".annotation-controls")
+    controles.get_by_text("Qual a modalidade de mídia que MAIS influenciou a classificação?").wait_for(timeout=10000)
+    pagina_navegador.locator(".step-review-stack").get_by_text("Contra").wait_for(timeout=8000)
+    texto_controles = controles.inner_text()
+    for alternativa in (
+        "Texto na tela do vídeo",
+        "Áudio/transcrição do vídeo",
+        "Descrição do vídeo",
+        "Elementos visuais",
+        "Nenhum dos anteriores",
+    ):
+        assert alternativa in texto_controles
+
+    #verifica fonte legivel das alternativas de resposta (>= 15px)
+    radio_font_px = pagina_navegador.evaluate(
+        "() => parseFloat(window.getComputedStyle(document.querySelector('.annotation-controls .wrap-radio label')).fontSize)"
+    )
+    assert radio_font_px >= 15.0
+
+    #act avanca para P3 (forma de expressao) com P1 e P2 recolhidas acima
+    pagina_navegador.locator(".annotation-controls label", has_text="Texto na tela do vídeo").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    controles.get_by_text("Como o posicionamento é expresso neste vídeo?").wait_for(timeout=10000)
+    assert "Contra" in pagina_navegador.locator(".step-review-stack").first.inner_text()
+    assert "Texto na tela do vídeo" in pagina_navegador.locator(".step-review-stack").first.inner_text()
+
+    #act clica em Alterar na P1 -> P1 expande e P2 encolhe abaixo
+    pagina_navegador.locator(".step-review-item[data-step='posicao'] .step-review-edit-btn").click()
+    controles.get_by_text("Etapa 1/3").wait_for(timeout=10000)
+    pagina_navegador.locator(".annotation-controls label", has_text="A Favor").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    controles.get_by_text("Etapa 2/3").wait_for(timeout=10000)
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    controles.get_by_text("Etapa 3/3").wait_for(timeout=10000)
+    pagina_navegador.locator(".annotation-controls label", has_text="Irônico ou sarcástico").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"1 de ")).wait_for(timeout=10000)
+
+    #act video 2: seleciona "Não sei" -> NAO dispara P2 nem P3, avanca direto para 2 de N
+    pagina_navegador.locator(".annotation-controls label", has_text="Não sei").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"2 de ")).wait_for(timeout=10000)
+    assert "Qual a modalidade de mídia que MAIS influenciou a classificação?" not in controles.inner_text()
+
+    #act video 3: seleciona "Vídeo não carregou" -> NAO dispara P2 nem P3, avanca direto para 3 de N
+    pagina_navegador.locator(".annotation-controls label", has_text="Vídeo não carregou").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"3 de ")).wait_for(timeout=10000)
+    assert "Qual a modalidade de mídia que MAIS influenciou a classificação?" not in controles.inner_text()
+
+    #assert persistencia exata no SQLite incluindo P1 alterada, P2 e P3
+    linhas = banco.consultar_todos(
+        "SELECT stance, modalidade_influente, forma_expressao FROM anotacoes WHERE tarefa_id = ? ORDER BY anotacao_id ASC;",
+        (t_id,),
+    )
+    assert len(linhas) == 3
+    assert linhas[0] == {
+        "stance": "A Favor",
+        "modalidade_influente": "Texto na tela do vídeo",
+        "forma_expressao": "Irônico ou sarcástico",
+    }
+    assert linhas[1] == {"stance": "Não sei", "modalidade_influente": "", "forma_expressao": ""}
+    assert linhas[2] == {"stance": "Vídeo não carregou", "modalidade_influente": "", "forma_expressao": ""}
+
+    #act volta ao hub e abre Console Administrativo para validar visualizacoes de P2 e P3
+    pagina_navegador.get_by_role("button", name=re.compile(r"← Sair")).click()
+    pagina_navegador.wait_for_selector(".hub-header-bar", timeout=10000)
+    pagina_navegador.locator(".hub-table-btn", has_text="Abrir Console").first.click()
+    pagina_navegador.wait_for_selector(".multimodal-insights-section", timeout=10000)
+    texto_multimodal = pagina_navegador.locator(".multimodal-insights-section").inner_text()
+    assert "Modalidade de mídia que mais influenciou" in texto_multimodal
+    assert "Como o posicionamento é expresso" in texto_multimodal
+    assert "Modalidade Influente × Forma de Expressão" in texto_multimodal
+
 
 
 
