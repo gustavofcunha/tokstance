@@ -10,6 +10,7 @@ import gradio as gr
 import pandas as pd
 
 from tokstance.backend.domain.models import (
+    MAX_PERGUNTAS_ADICIONAIS,
     NOME_TAREFA_PADRAO,
     OPCOES_FORMA_EXPRESSAO,
     OPCOES_MODALIDADE_MIDIA,
@@ -23,6 +24,8 @@ from tokstance.backend.domain.models import (
     deve_pular_pergunta_modalidade,
     gerar_combinacoes_rotulos,
     limpar_usuarios,
+    normalizar_perguntas_adicionais,
+    obter_perguntas_adicionais_padrao,
 )
 from tokstance.backend.repositories.database import BancoDadosSQLite
 from tokstance.backend.repositories.study_repo import RepositorioEstudo
@@ -35,6 +38,7 @@ from tokstance.backend.services.queue_service import ServicoFilaAnotacao
 from tokstance.config import ARQUIVO_VIDEOS, ARQUIVO_VIDEOS_RESERVA
 from tokstance.frontend.components import (
     agreement_summary,
+    formatar_pergunta_adicional,
     formatar_pergunta_com_target,
     generate_progress_bar,
     render_video_card,
@@ -233,6 +237,19 @@ def renderizar_configuracao_admin_html(tarefa_meta: Dict[str, Any]) -> str:
     opcoes = escape(", ".join(str(op) for op in tarefa_meta.get("opcoes_posicao", [])))
     vagas = tarefa_meta.get("numero_vagas", 0)
     overlap = tarefa_meta.get("percentual_sobreposicao", 0)
+    perguntas_extras = list(tarefa_meta.get("perguntas_adicionais") or [])
+    total_perguntas = 1 + len(perguntas_extras)
+    itens_extras_html = ""
+    for idx_e, p_e in enumerate(perguntas_extras, start=2):
+        enun_e = escape(str(p_e.get("enunciado", "") or "").strip())
+        opcs_e = escape(", ".join(str(o) for o in (p_e.get("opcoes") or [])))
+        itens_extras_html += (
+            f"<div class='config-item full-width'>"
+            f"<span class='config-label'>Pergunta {idx_e}:</span> "
+            f"<div class='config-val-text'><strong>{enun_e}</strong>"
+            f"<div style='font-size:12px; color:#64748b; margin-top:2px;'>Opções: {opcs_e}</div>"
+            f"</div></div>"
+        )
 
     return f"""
     <div class="admin-config-card">
@@ -242,8 +259,10 @@ def renderizar_configuracao_admin_html(tarefa_meta: Dict[str, Any]) -> str:
             <div class="config-item"><span class="config-label">Código de Convite:</span> <div class="config-code-row"><span class="config-val-badge convite">{convite}</span><button type="button" class="copy-code-btn" title="Copiar código de convite" aria-label="Copiar código de convite" onclick="window.tokstanceCopiar('{convite}')"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="btn-svg-icon"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button></div></div>
             <div class="config-item"><span class="config-label">Vagas de Rotuladores:</span> <span class="config-val-badge">{vagas}</span></div>
             <div class="config-item"><span class="config-label">Sobreposição (Overlap):</span> <span class="config-val-badge">{overlap}%</span></div>
-            <div class="config-item full-width"><span class="config-label">Pergunta Norteadora:</span> <div class="config-val-text">{pergunta}</div></div>
-            <div class="config-item full-width"><span class="config-label">Opções de Resposta:</span> <div class="config-val-text">{opcoes}</div></div>
+            <div class="config-item"><span class="config-label">Perguntas por Vídeo:</span> <span class="config-val-badge">{total_perguntas}</span></div>
+            <div class="config-item full-width"><span class="config-label">Pergunta 1 (Principal):</span> <div class="config-val-text">{pergunta}</div></div>
+            <div class="config-item full-width"><span class="config-label">Opções da Pergunta 1:</span> <div class="config-val-text">{opcoes}</div></div>
+            {itens_extras_html}
         </div>
     </div>
     """
@@ -516,11 +535,22 @@ def construir_interface(
                     """)
 
                     with gr.Row(elem_classes="wizard-stepper-row"):
-                        btn_tab_passo1 = gr.Button("1 · Pergunta e Rótulos", elem_classes=["wizard-tab-btn", "active"], scale=1)
+                        btn_tab_passo1 = gr.Button("1 · Perguntas e Rótulos", elem_classes=["wizard-tab-btn", "active"], scale=1)
                         btn_tab_passo2 = gr.Button("2 · Equipe e Acesso", elem_classes=["wizard-tab-btn"], scale=1)
                         btn_tab_passo3 = gr.Button("3 · Vídeos e Reserva", elem_classes=["wizard-tab-btn"], scale=1)
 
-                    # ETAPA 1: Pergunta Norteadora e Opcoes de Resposta
+                    # ETAPA 1: Pergunta Norteadora, Perguntas Complementares e Opcoes de Resposta
+                    padrao_extras_iniciais = obter_perguntas_adicionais_padrao()
+                    wizard_extras_count = gr.State(len(padrao_extras_iniciais))
+                    wizard_extras_keys = gr.State(
+                        [p["chave"] for p in padrao_extras_iniciais]
+                        + [""] * (MAX_PERGUNTAS_ADICIONAIS - len(padrao_extras_iniciais))
+                    )
+                    wizard_extra_cards: List[Any] = []
+                    wizard_extra_enunciados: List[Any] = []
+                    wizard_extra_opcoes: List[Any] = []
+                    wizard_extra_remove_btns: List[Any] = []
+
                     with gr.Column(visible=True, elem_classes=["wizard-step-container", "wizard-passo-1"]) as wizard_passo_1:
                         with gr.Row(elem_classes="wizard-step-row"):
                             with gr.Column(scale=1, min_width=0):
@@ -552,6 +582,73 @@ def construir_interface(
                                 max_height=180,
                             )
                             btn_atualizar_pares = gr.Button("Recalcular combinações", elem_classes=["ufmg-btn", "wizard-inline-btn"], scale=0)
+
+                        with gr.Column(elem_classes="wizard-extra-questions-box"):
+                            gr.HTML("""
+                            <div class="wizard-extra-header">
+                                <div>
+                                    <div class="wizard-extra-header-title">Perguntas Complementares por Vídeo (Personalizáveis)</div>
+                                    <p class="wizard-extra-header-desc">Exibidas em sequência após a Pergunta 1 (puladas automaticamente quando o rotulador escolher 'Não sei' ou 'Vídeo não carregou'). Edite, remova ou adicione perguntas conforme o protocolo do seu estudo.</p>
+                                </div>
+                            </div>
+                            """)
+                            for slot_idx in range(MAX_PERGUNTAS_ADICIONAIS):
+                                num_pergunta_slot = slot_idx + 2
+                                ativo_inicial = slot_idx < len(padrao_extras_iniciais)
+                                enun_inicial = (
+                                    padrao_extras_iniciais[slot_idx]["enunciado"]
+                                    if ativo_inicial
+                                    else ""
+                                )
+                                opcs_inicial = (
+                                    "\n".join(padrao_extras_iniciais[slot_idx]["opcoes"])
+                                    if ativo_inicial
+                                    else ""
+                                )
+                                with gr.Column(
+                                    visible=ativo_inicial,
+                                    elem_classes=["wizard-extra-q-card", f"wizard-extra-q-slot-{slot_idx}"],
+                                ) as card_extra:
+                                    with gr.Row(elem_classes="wizard-extra-q-header-row"):
+                                        gr.HTML(f"<span class='wizard-extra-q-badge'>Pergunta {num_pergunta_slot}</span>")
+                                        btn_rem_slot = gr.Button(
+                                            f"Remover Pergunta {num_pergunta_slot}",
+                                            elem_classes=["secondary-btn", "wizard-remove-q-btn"],
+                                            scale=0,
+                                            min_width=155,
+                                        )
+                                    with gr.Row(elem_classes="wizard-step-row"):
+                                        with gr.Column(scale=1, min_width=0):
+                                            tb_enun = gr.Textbox(
+                                                label=f"Enunciado da Pergunta {num_pergunta_slot}",
+                                                value=enun_inicial,
+                                                placeholder="Ex: Qual emoção ou tom predomina neste vídeo?",
+                                            )
+                                        with gr.Column(scale=1, min_width=0):
+                                            tb_opcs = gr.Textbox(
+                                                label=f"Opções da Pergunta {num_pergunta_slot} (uma por linha)",
+                                                value=opcs_inicial,
+                                                lines=5,
+                                                placeholder="Opção 1\nOpção 2\nOpção 3",
+                                            )
+                                wizard_extra_cards.append(card_extra)
+                                wizard_extra_enunciados.append(tb_enun)
+                                wizard_extra_opcoes.append(tb_opcs)
+                                wizard_extra_remove_btns.append(btn_rem_slot)
+
+                            with gr.Row(elem_classes="wizard-extra-actions-row"):
+                                btn_adicionar_pergunta = gr.Button(
+                                    "+ Adicionar Pergunta",
+                                    elem_classes=["ufmg-btn", "wizard-add-q-btn"],
+                                    scale=0,
+                                    min_width=190,
+                                )
+                                btn_restaurar_perguntas_padrao = gr.Button(
+                                    "Restaurar Padrão (3 perguntas)",
+                                    elem_classes=["secondary-btn", "wizard-reset-q-btn"],
+                                    scale=0,
+                                    min_width=230,
+                                )
 
                         with gr.Row(elem_classes="wizard-step-footer"):
                             btn_passo1_voltar_hub = gr.Button("← Voltar ao Painel Principal", elem_classes=["secondary-btn", "hub-btn"], scale=0, min_width=250)
@@ -1129,10 +1226,91 @@ def construir_interface(
                     gr.update(elem_classes=["wizard-tab-btn", "active"]),
                 )
 
-        def abrir_wizard_criacao() -> Tuple[Any, Any, str, Any, str, Any, Any, Any, Any, Any, Any]:
+        def _montar_saidas_extras_wizard(
+            itens: List[Tuple[str, str, str]],
+        ) -> Tuple[Any, ...]:
+            """Gera a tupla de atualizacoes dos slots dinamicos de perguntas complementares do wizard."""
+            ativos = itens[:MAX_PERGUNTAS_ADICIONAIS]
+            count = len(ativos)
+            chaves = [it[0] for it in ativos] + [""] * (MAX_PERGUNTAS_ADICIONAIS - count)
+            card_updates = [gr.update(visible=(i < count)) for i in range(MAX_PERGUNTAS_ADICIONAIS)]
+            enun_updates = [
+                gr.update(value=ativos[i][1] if i < count else "")
+                for i in range(MAX_PERGUNTAS_ADICIONAIS)
+            ]
+            opcs_updates = [
+                gr.update(value=ativos[i][2] if i < count else "")
+                for i in range(MAX_PERGUNTAS_ADICIONAIS)
+            ]
+            btn_add_update = gr.update(interactive=(count < MAX_PERGUNTAS_ADICIONAIS))
+            return tuple([count, chaves, *card_updates, *enun_updates, *opcs_updates, btn_add_update])
+
+        def _itens_extras_padrao_wizard() -> List[Tuple[str, str, str]]:
+            return [
+                (
+                    str(p["chave"]),
+                    str(p["enunciado"]),
+                    "\n".join(str(o) for o in p["opcoes"]),
+                )
+                for p in obter_perguntas_adicionais_padrao()
+            ]
+
+        def adicionar_pergunta_wizard(
+            count: int,
+            chaves: List[str],
+            e0: str = "", o0: str = "",
+            e1: str = "", o1: str = "",
+            e2: str = "", o2: str = "",
+            e3: str = "", o3: str = "",
+            e4: str = "", o4: str = "",
+            e5: str = "", o5: str = "",
+        ) -> Tuple[Any, ...]:
+            enuns = [e0, e1, e2, e3, e4, e5]
+            opcss = [o0, o1, o2, o3, o4, o5]
+            chaves_seguras = list(chaves or [""] * MAX_PERGUNTAS_ADICIONAIS)
+            while len(chaves_seguras) < MAX_PERGUNTAS_ADICIONAIS:
+                chaves_seguras.append("")
+            atual = max(0, min(int(count or 0), MAX_PERGUNTAS_ADICIONAIS))
+            itens = [(chaves_seguras[i], str(enuns[i] or ""), str(opcss[i] or "")) for i in range(atual)]
+            if atual < MAX_PERGUNTAS_ADICIONAIS:
+                itens.append(("", "", ""))
+            return _montar_saidas_extras_wizard(itens)
+
+        def _criar_handler_remover_pergunta_wizard(indice_remover: int):
+            def remover_pergunta_wizard(
+                count: int,
+                chaves: List[str],
+                e0: str = "", o0: str = "",
+                e1: str = "", o1: str = "",
+                e2: str = "", o2: str = "",
+                e3: str = "", o3: str = "",
+                e4: str = "", o4: str = "",
+                e5: str = "", o5: str = "",
+            ) -> Tuple[Any, ...]:
+                enuns = [e0, e1, e2, e3, e4, e5]
+                opcss = [o0, o1, o2, o3, o4, o5]
+                chaves_seguras = list(chaves or [""] * MAX_PERGUNTAS_ADICIONAIS)
+                while len(chaves_seguras) < MAX_PERGUNTAS_ADICIONAIS:
+                    chaves_seguras.append("")
+                atual = max(0, min(int(count or 0), MAX_PERGUNTAS_ADICIONAIS))
+                itens = [
+                    (chaves_seguras[i], str(enuns[i] or ""), str(opcss[i] or ""))
+                    for i in range(atual)
+                    if i != indice_remover
+                ]
+                return _montar_saidas_extras_wizard(itens)
+
+            remover_pergunta_wizard.__name__ = f"remover_pergunta_wizard_{indice_remover}"
+            return remover_pergunta_wizard
+
+        def restaurar_perguntas_padrao_wizard() -> Tuple[Any, ...]:
+            return _montar_saidas_extras_wizard(_itens_extras_padrao_wizard())
+
+        def abrir_wizard_criacao() -> Tuple[Any, ...]:
             novo_codigo = gerar_codigo_convite()
             tabela_df = gerar_tabela_penalidades_df("\n".join(OPCOES_TAREFA_PADRAO))
             p1, p2, p3, t1, t2, t3 = ir_para_passo(1)
+            saidas_extras = _montar_saidas_extras_wizard(_itens_extras_padrao_wizard())
             return (
                 gr.update(visible=False),
                 gr.update(visible=True),
@@ -1145,6 +1323,7 @@ def construir_interface(
                 t1,
                 t2,
                 t3,
+                *saidas_extras,
             )
 
         def voltar_hub_de_wizard(sessao: Dict[str, Any]) -> Tuple[Any, Any, str, str, str, str]:
@@ -1176,6 +1355,20 @@ def construir_interface(
             admin_como_rotulador: bool,
             arquivo_upload: Any,
             qtd_principal: float,
+            qtd_perguntas_extras: Optional[int] = None,
+            chaves_perguntas_extras: Optional[List[str]] = None,
+            p_ext_0_enun: str = "",
+            p_ext_0_opcs: str = "",
+            p_ext_1_enun: str = "",
+            p_ext_1_opcs: str = "",
+            p_ext_2_enun: str = "",
+            p_ext_2_opcs: str = "",
+            p_ext_3_enun: str = "",
+            p_ext_3_opcs: str = "",
+            p_ext_4_enun: str = "",
+            p_ext_4_opcs: str = "",
+            p_ext_5_enun: str = "",
+            p_ext_5_opcs: str = "",
         ) -> Tuple[str, Any, str]:
             u_id = sessao.get("usuario_id")
             if not u_id:
@@ -1186,6 +1379,38 @@ def construir_interface(
             if len(opcoes) < 2:
                 msg = "⚠️ A tarefa precisa conter ao menos duas opções de resposta distintas."
                 return renderizar_toast_html(msg), gr.update(), renderizar_aviso_inline("A tarefa precisa conter ao menos duas opções de resposta distintas.", tipo="erro")
+
+            perguntas_adicionais_payload: Optional[List[Dict[str, Any]]] = None
+            if qtd_perguntas_extras is not None:
+                pares_extras = [
+                    (p_ext_0_enun, p_ext_0_opcs),
+                    (p_ext_1_enun, p_ext_1_opcs),
+                    (p_ext_2_enun, p_ext_2_opcs),
+                    (p_ext_3_enun, p_ext_3_opcs),
+                    (p_ext_4_enun, p_ext_4_opcs),
+                    (p_ext_5_enun, p_ext_5_opcs),
+                ]
+                chaves_lista = list(chaves_perguntas_extras or [""] * MAX_PERGUNTAS_ADICIONAIS)
+                while len(chaves_lista) < MAX_PERGUNTAS_ADICIONAIS:
+                    chaves_lista.append("")
+                qtd_ativos = max(0, min(int(qtd_perguntas_extras), MAX_PERGUNTAS_ADICIONAIS))
+                brutas = [
+                    {
+                        "chave": str(chaves_lista[i] or ""),
+                        "enunciado": str(pares_extras[i][0] or "").strip(),
+                        "opcoes": limpar_usuarios(str(pares_extras[i][1] or "").splitlines()),
+                    }
+                    for i in range(qtd_ativos)
+                ]
+                try:
+                    perguntas_adicionais_payload = normalizar_perguntas_adicionais(brutas)
+                except ValueError as ve_extra:
+                    msg = f"⚠️ {str(ve_extra)}"
+                    return (
+                        renderizar_toast_html(msg),
+                        gr.update(),
+                        renderizar_aviso_inline(str(ve_extra), tipo="erro"),
+                    )
 
             distancias = converter_df_para_distancias(tabela_df)
 
@@ -1238,6 +1463,7 @@ def construir_interface(
                     titulo=titulo or NOME_TAREFA_PADRAO,
                     pergunta=pergunta or PERGUNTA_TAREFA_PADRAO,
                     opcoes_posicao=opcoes,
+                    perguntas_adicionais=perguntas_adicionais_payload,
                     distancias_rotulos=distancias,
                     numero_vagas=int(vagas),
                     percentual_sobreposicao=float(overlap),
@@ -1283,6 +1509,71 @@ def construir_interface(
         # ======================================================================
         # CONTROLE DO WORKSPACE DO ROTULADOR
         # ======================================================================
+        def _etapa_id_para_chave(chave: str) -> str:
+            """Mapeia chaves canonicas para ids curtos de etapa (retrocompativel com 'modalidade' e 'expressao')."""
+            if chave == "modalidade_influente":
+                return "modalidade"
+            if chave == "forma_expressao":
+                return "expressao"
+            return chave
+
+        def _obter_fluxo_perguntas_sessao(sessao: Dict[str, Any]) -> List[Dict[str, Any]]:
+            """Retorna a sequencia ordenada de perguntas ativas para o video atual na sessao."""
+            target = str(sessao.get("previous_target", "") or "")
+            pergunta_pos_txt = str(sessao.get("pergunta_posicao_texto", "") or "").strip()
+            if not pergunta_pos_txt:
+                pergunta_pos_txt = formatar_pergunta_com_target(
+                    sessao.get("pergunta_template", ""),
+                    target,
+                )
+            opcoes_posicao = list(sessao.get("opcoes_posicao", []) or [])
+            fluxo: List[Dict[str, Any]] = [
+                {
+                    "etapa_id": "posicao",
+                    "chave": "posicao",
+                    "enunciado": pergunta_pos_txt,
+                    "opcoes": opcoes_posicao,
+                }
+            ]
+            perguntas_extras = sessao.get("perguntas_adicionais")
+            if perguntas_extras is None:
+                perguntas_extras = obter_perguntas_adicionais_padrao()
+            for item in perguntas_extras:
+                if not isinstance(item, dict):
+                    continue
+                chave = str(item.get("chave", "") or "").strip()
+                opcoes_item = [str(o).strip() for o in (item.get("opcoes") or []) if str(o).strip()]
+                if not chave or len(opcoes_item) < 2:
+                    continue
+                enun_fmt = formatar_pergunta_adicional(str(item.get("enunciado", "") or ""), target)
+                fluxo.append(
+                    {
+                        "etapa_id": _etapa_id_para_chave(chave),
+                        "chave": chave,
+                        "enunciado": enun_fmt,
+                        "opcoes": opcoes_item,
+                    }
+                )
+            return fluxo
+
+        def _obter_respostas_video(sessao: Dict[str, Any]) -> Dict[str, str]:
+            """Recupera o mapa de respostas em andamento para o video atual sincronizando chaves legadas."""
+            respostas = dict(sessao.get("respostas_video_atual") or {})
+            if sessao.get("posicao_selecionada") and not respostas.get("posicao"):
+                respostas["posicao"] = str(sessao.get("posicao_selecionada") or "").strip()
+            if sessao.get("modalidade_selecionada") and not respostas.get("modalidade"):
+                respostas["modalidade"] = str(sessao.get("modalidade_selecionada") or "").strip()
+            if sessao.get("expressao_selecionada") and not respostas.get("expressao"):
+                respostas["expressao"] = str(sessao.get("expressao_selecionada") or "").strip()
+            return respostas
+
+        def _sincronizar_respostas_sessao(sessao: Dict[str, Any], respostas: Dict[str, str]) -> None:
+            """Sincroniza o dicionario generico de respostas com os campos legados da sessao."""
+            sessao["respostas_video_atual"] = dict(respostas)
+            sessao["posicao_selecionada"] = str(respostas.get("posicao", "") or "").strip()
+            sessao["modalidade_selecionada"] = str(respostas.get("modalidade", "") or "").strip()
+            sessao["expressao_selecionada"] = str(respostas.get("expressao", "") or "").strip()
+
         def renderizar_video_rotulador(
             video_item: Optional[Dict[str, Any]],
             posicao: int,
@@ -1292,6 +1583,7 @@ def construir_interface(
             tarefa_titulo: str = "",
             rotulador_nome: str = "",
             video_transition: bool = False,
+            total_etapas: int = 3,
         ) -> Tuple[str, str, str, str]:
             if not video_item or posicao >= total:
                 html_fim = (
@@ -1309,7 +1601,7 @@ def construir_interface(
             pergunta_html = renderizar_pergunta_etapa_html(
                 texto_pergunta=texto_pergunta,
                 etapa_atual=1,
-                total_etapas=3,
+                total_etapas=max(1, int(total_etapas)),
                 target_transition=target_mudou,
             )
             pb = generate_progress_bar(posicao, total, novo_video=video_transition)
@@ -1335,6 +1627,8 @@ def construir_interface(
             vid = estado_f["video_atual"]
             opcoes = estado_f["opcoes_posicao"]
             pergunta = estado_f["pergunta"]
+            perguntas_adicionais = list(estado_f.get("perguntas_adicionais", []))
+            total_etapas = 1 + len(perguntas_adicionais)
             prev_target = str(estado_f.get("target_anterior", "") or "")
             t_titulo = str(estado_f.get("titulo", "") or "")
 
@@ -1346,6 +1640,7 @@ def construir_interface(
                 previous_target=prev_target,
                 tarefa_titulo=t_titulo,
                 rotulador_nome=str(nome_u),
+                total_etapas=total_etapas,
             )
 
             cabecalho_txt = (
@@ -1361,11 +1656,10 @@ def construir_interface(
             sessao_atualizada["assignment_id"] = vid.get("assignment_id", "") if vid else ""
             sessao_atualizada["pergunta_template"] = pergunta
             sessao_atualizada["opcoes_posicao"] = opcoes
+            sessao_atualizada["perguntas_adicionais"] = perguntas_adicionais
             sessao_atualizada["previous_target"] = novo_target
             sessao_atualizada["etapa_anotacao"] = "posicao"
-            sessao_atualizada["posicao_selecionada"] = ""
-            sessao_atualizada["modalidade_selecionada"] = ""
-            sessao_atualizada["expressao_selecionada"] = ""
+            _sincronizar_respostas_sessao(sessao_atualizada, {})
             sessao_atualizada["pergunta_posicao_texto"] = (
                 formatar_pergunta_com_target(pergunta, novo_target) if vid else ""
             )
@@ -1417,21 +1711,23 @@ def construir_interface(
             etapa_ativa: str,
         ) -> Tuple[str, str]:
             """Monta cartoes recolhidos acima (antes) e abaixo (depois) da pergunta expandida."""
-            ordem = ("posicao", "modalidade", "expressao")
-            idx_ativo = ordem.index(etapa_ativa) if etapa_ativa in ordem else 0
-            pergunta_pos_txt = str(sessao.get("pergunta_posicao_texto", "") or "").strip()
-            if not pergunta_pos_txt:
-                pergunta_pos_txt = formatar_pergunta_com_target(
-                    sessao.get("pergunta_template", ""),
-                    str(sessao.get("previous_target", "") or ""),
-                )
-            mapa_etapas = [
-                (1, "posicao", pergunta_pos_txt, str(sessao.get("posicao_selecionada", "") or "").strip()),
-                (2, "modalidade", PERGUNTA_MODALIDADE_MIDIA, str(sessao.get("modalidade_selecionada", "") or "").strip()),
-                (3, "expressao", PERGUNTA_FORMA_EXPRESSAO, str(sessao.get("expressao_selecionada", "") or "").strip()),
-            ]
-            antes = [item for idx, item in enumerate(mapa_etapas) if idx < idx_ativo and item[3]]
-            depois = [item for idx, item in enumerate(mapa_etapas) if idx > idx_ativo and item[3]]
+            fluxo = _obter_fluxo_perguntas_sessao(sessao)
+            respostas = _obter_respostas_video(sessao)
+            ids_ordem = [item["etapa_id"] for item in fluxo]
+            idx_ativo = ids_ordem.index(etapa_ativa) if etapa_ativa in ids_ordem else 0
+
+            antes: List[Tuple[int, str, str, str]] = []
+            depois: List[Tuple[int, str, str, str]] = []
+            for idx, item in enumerate(fluxo):
+                val = str(respostas.get(item["etapa_id"], "") or "").strip()
+                if not val:
+                    continue
+                registro = (idx + 1, item["etapa_id"], item["enunciado"], val)
+                if idx < idx_ativo:
+                    antes.append(registro)
+                elif idx > idx_ativo:
+                    depois.append(registro)
+
             return (
                 renderizar_revisao_etapas_html(antes, titulo_aria="Respostas anteriores"),
                 renderizar_revisao_etapas_html(depois, titulo_aria="Demais respostas já selecionadas"),
@@ -1442,54 +1738,48 @@ def construir_interface(
             sessao_atualizada: Dict[str, Any],
         ) -> Tuple[Any, Any, Any, Any, Any, Dict[str, Any]]:
             """Expande a etapa desejada com sua resposta atual pre-selecionada e recolhe as demais."""
-            opcoes_posicao = list(sessao_atualizada.get("opcoes_posicao", []) or [])
-            sessao_atualizada["etapa_anotacao"] = etapa_destino
-            revisao_antes, revisao_depois = _montar_paineis_revisao(sessao_atualizada, etapa_destino)
+            fluxo = _obter_fluxo_perguntas_sessao(sessao_atualizada)
+            respostas = _obter_respostas_video(sessao_atualizada)
+            total_etapas = len(fluxo)
+            idx_destino = 0
+            for idx, item in enumerate(fluxo):
+                if item["etapa_id"] == etapa_destino:
+                    idx_destino = idx
+                    break
+            item_dest = fluxo[idx_destino]
+            etapa_real = item_dest["etapa_id"]
+            sessao_atualizada["etapa_anotacao"] = etapa_real
+            revisao_antes, revisao_depois = _montar_paineis_revisao(sessao_atualizada, etapa_real)
 
-            if etapa_destino == "posicao":
+            opcoes_dest = list(item_dest["opcoes"])
+            val_atual = str(respostas.get(etapa_real, "") or "")
+
+            if idx_destino == 0:
                 pergunta_html = str(sessao_atualizada.get("pergunta_posicao_html", "") or "")
-                val_pos = str(sessao_atualizada.get("posicao_selecionada", "") or "")
+                if not pergunta_html:
+                    pergunta_html = renderizar_pergunta_etapa_html(
+                        texto_pergunta=item_dest["enunciado"],
+                        etapa_atual=1,
+                        total_etapas=total_etapas,
+                    )
                 return (
                     revisao_antes,
-                    pergunta_html if pergunta_html else gr.update(),
-                    gr.update(choices=opcoes_posicao, value=val_pos if val_pos in opcoes_posicao else None),
+                    pergunta_html,
+                    gr.update(choices=opcoes_dest, value=val_atual if val_atual in opcoes_dest else None),
                     revisao_depois,
                     gr.update(visible=True),
                     sessao_atualizada,
                 )
 
-            if etapa_destino == "modalidade":
-                val_mod = str(sessao_atualizada.get("modalidade_selecionada", "") or "")
-                pergunta_html = renderizar_pergunta_etapa_html(
-                    texto_pergunta=PERGUNTA_MODALIDADE_MIDIA,
-                    etapa_atual=2,
-                    total_etapas=3,
-                )
-                return (
-                    revisao_antes,
-                    pergunta_html,
-                    gr.update(
-                        choices=list(OPCOES_MODALIDADE_MIDIA),
-                        value=val_mod if val_mod in OPCOES_MODALIDADE_MIDIA else None,
-                    ),
-                    revisao_depois,
-                    gr.update(visible=False),
-                    sessao_atualizada,
-                )
-
-            val_exp = str(sessao_atualizada.get("expressao_selecionada", "") or "")
             pergunta_html = renderizar_pergunta_etapa_html(
-                texto_pergunta=PERGUNTA_FORMA_EXPRESSAO,
-                etapa_atual=3,
-                total_etapas=3,
+                texto_pergunta=item_dest["enunciado"],
+                etapa_atual=idx_destino + 1,
+                total_etapas=total_etapas,
             )
             return (
                 revisao_antes,
                 pergunta_html,
-                gr.update(
-                    choices=list(OPCOES_FORMA_EXPRESSAO),
-                    value=val_exp if val_exp in OPCOES_FORMA_EXPRESSAO else None,
-                ),
+                gr.update(choices=opcoes_dest, value=val_atual if val_atual in opcoes_dest else None),
                 revisao_depois,
                 gr.update(visible=False),
                 sessao_atualizada,
@@ -1503,22 +1793,23 @@ def construir_interface(
             """Expande uma etapa recolhida ao clicar em Alterar, recolhendo as demais respondidas."""
             if not comando or not sessao.get("tarefa_ativa_id"):
                 return gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), sessao
+            fluxo = _obter_fluxo_perguntas_sessao(sessao)
+            mapa_fluxo = {item["etapa_id"]: item for item in fluxo}
             etapa_destino = str(comando).split(":", 1)[0].strip()
-            if etapa_destino not in ("posicao", "modalidade", "expressao"):
+            if etapa_destino not in mapa_fluxo:
                 return gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), sessao
 
             sessao_atualizada = dict(sessao)
+            respostas = _obter_respostas_video(sessao_atualizada)
             etapa_anterior = str(sessao_atualizada.get("etapa_anotacao", "posicao") or "posicao")
-            opcoes_posicao = list(sessao_atualizada.get("opcoes_posicao", []) or [])
             escolha_limpa = str(escolha_em_tela or "").strip()
 
             # Preserva eventual selecao ja feita na etapa ativa antes de recolhe-la
-            if etapa_anterior == "posicao" and escolha_limpa and (not opcoes_posicao or escolha_limpa in opcoes_posicao):
-                sessao_atualizada["posicao_selecionada"] = escolha_limpa
-            elif etapa_anterior == "modalidade" and escolha_limpa in OPCOES_MODALIDADE_MIDIA:
-                sessao_atualizada["modalidade_selecionada"] = escolha_limpa
-            elif etapa_anterior == "expressao" and escolha_limpa in OPCOES_FORMA_EXPRESSAO:
-                sessao_atualizada["expressao_selecionada"] = escolha_limpa
+            if etapa_anterior in mapa_fluxo and escolha_limpa:
+                opcoes_ant = mapa_fluxo[etapa_anterior]["opcoes"]
+                if not opcoes_ant or escolha_limpa in opcoes_ant:
+                    respostas[etapa_anterior] = escolha_limpa
+                    _sincronizar_respostas_sessao(sessao_atualizada, respostas)
 
             return _abrir_etapa_expandida(etapa_destino, sessao_atualizada)
 
@@ -1533,102 +1824,73 @@ def construir_interface(
             if not t_id or not nome_u:
                 return "", "", "", gr.update(), "⚠️ Sessão de tarefa inválida.", gr.update(), gr.update(), "", "", sessao
 
+            fluxo = _obter_fluxo_perguntas_sessao(sessao)
             etapa_atual = str(sessao.get("etapa_anotacao", "posicao") or "posicao")
-            opcoes_posicao = list(sessao.get("opcoes_posicao", []) or [])
-            pergunta_pos_txt = str(sessao.get("pergunta_posicao_texto", "") or "").strip()
-            if not pergunta_pos_txt:
-                pergunta_pos_txt = formatar_pergunta_com_target(
-                    sessao.get("pergunta_template", ""),
-                    str(sessao.get("previous_target", "") or ""),
+            idx_atual = 0
+            for idx, item in enumerate(fluxo):
+                if item["etapa_id"] == etapa_atual:
+                    idx_atual = idx
+                    break
+            item_atual = fluxo[idx_atual]
+            opcoes_atual = list(item_atual["opcoes"])
+            chave_atual = item_atual["chave"]
+
+            if not escolha_posicao:
+                if idx_atual == 0:
+                    msg_vazio = "⚠️ Selecione uma opção antes de salvar."
+                elif chave_atual == "modalidade_influente":
+                    msg_vazio = "⚠️ Selecione a modalidade de mídia que mais influenciou a classificação antes de avançar."
+                elif chave_atual == "forma_expressao":
+                    msg_vazio = "⚠️ Selecione como o posicionamento é expresso no vídeo antes de salvar."
+                else:
+                    msg_vazio = f"⚠️ Selecione uma opção para a Pergunta {idx_atual + 1} antes de avançar."
+                return (
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    msg_vazio,
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    sessao,
                 )
 
-            if etapa_atual == "posicao":
-                if not escolha_posicao:
-                    return (
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        "⚠️ Selecione uma opção antes de salvar.",
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        sessao,
-                    )
+            if opcoes_atual and escolha_posicao not in opcoes_atual:
+                if idx_atual == 0:
+                    msg_inv = f"⚠️ A resposta '{escolha_posicao}' não pertence às opções desta tarefa."
+                elif chave_atual == "modalidade_influente":
+                    msg_inv = f"⚠️ A modalidade '{escolha_posicao}' não pertence às opções válidas."
+                elif chave_atual == "forma_expressao":
+                    msg_inv = f"⚠️ A forma de expressão '{escolha_posicao}' não pertence às opções válidas."
+                else:
+                    msg_inv = f"⚠️ A resposta '{escolha_posicao}' não pertence às opções da Pergunta {idx_atual + 1}."
+                return (
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    msg_inv,
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    sessao,
+                )
 
-                if opcoes_posicao and escolha_posicao not in opcoes_posicao:
-                    return (
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        f"⚠️ A resposta '{escolha_posicao}' não pertence às opções desta tarefa.",
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        sessao,
-                    )
+            escolha_limpa = str(escolha_posicao).strip()
+            sessao_atualizada = dict(sessao)
+            respostas = _obter_respostas_video(sessao_atualizada)
+            respostas[item_atual["etapa_id"]] = escolha_limpa
+            _sincronizar_respostas_sessao(sessao_atualizada, respostas)
+            sessao_atualizada["pergunta_posicao_texto"] = fluxo[0]["enunciado"]
 
-                # Avanca para a pergunta 2 (modalidade), exceto para "nao sei" ou "video nao carregou"
-                if not deve_pular_pergunta_modalidade(escolha_posicao):
-                    escolha_limpa = str(escolha_posicao).strip()
-                    sessao_atualizada = dict(sessao)
-                    sessao_atualizada["posicao_selecionada"] = escolha_limpa
-                    sessao_atualizada["pergunta_posicao_texto"] = pergunta_pos_txt
-                    rev_antes, perg_html, radio_upd, rev_depois, erro_upd, sessao_atualizada = _abrir_etapa_expandida(
-                        "modalidade", sessao_atualizada
-                    )
-                    return (
-                        gr.update(),
-                        perg_html,
-                        gr.update(),
-                        radio_upd,
-                        "",
-                        gr.update(visible=True),
-                        erro_upd,
-                        rev_antes,
-                        rev_depois,
-                        sessao_atualizada,
-                    )
-
-                posicao_final = str(escolha_posicao).strip()
-                modalidade_final = ""
-                forma_final = ""
-            elif etapa_atual == "modalidade":
-                if not escolha_posicao:
-                    return (
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        "⚠️ Selecione a modalidade de mídia que mais influenciou a classificação antes de avançar.",
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        sessao,
-                    )
-                if escolha_posicao not in OPCOES_MODALIDADE_MIDIA:
-                    return (
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        f"⚠️ A modalidade '{escolha_posicao}' não pertence às opções válidas.",
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        sessao,
-                    )
-                modalidade_sel = str(escolha_posicao).strip()
-                sessao_atualizada = dict(sessao)
-                sessao_atualizada["modalidade_selecionada"] = modalidade_sel
-                sessao_atualizada["pergunta_posicao_texto"] = pergunta_pos_txt
+            pular_complementares = (idx_atual == 0) and deve_pular_pergunta_modalidade(escolha_limpa)
+            if not pular_complementares and idx_atual < len(fluxo) - 1:
+                proxima_etapa = fluxo[idx_atual + 1]["etapa_id"]
                 rev_antes, perg_html, radio_upd, rev_depois, erro_upd, sessao_atualizada = _abrir_etapa_expandida(
-                    "expressao", sessao_atualizada
+                    proxima_etapa, sessao_atualizada
                 )
                 return (
                     gr.update(),
@@ -1642,36 +1904,16 @@ def construir_interface(
                     rev_depois,
                     sessao_atualizada,
                 )
-            else:
-                if not escolha_posicao:
-                    return (
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        "⚠️ Selecione como o posicionamento é expresso no vídeo antes de salvar.",
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        sessao,
-                    )
-                if escolha_posicao not in OPCOES_FORMA_EXPRESSAO:
-                    return (
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        f"⚠️ A forma de expressão '{escolha_posicao}' não pertence às opções válidas.",
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        gr.update(),
-                        sessao,
-                    )
-                posicao_final = str(sessao.get("posicao_selecionada", "") or "").strip()
-                modalidade_final = str(sessao.get("modalidade_selecionada", "") or "").strip()
-                forma_final = str(escolha_posicao).strip()
+
+            posicao_final = str(respostas.get("posicao", "") or "").strip()
+            respostas_extras_salvar: Dict[str, str] = {}
+            if not pular_complementares:
+                for item in fluxo[1:]:
+                    val_item = str(respostas.get(item["etapa_id"], "") or "").strip()
+                    if val_item:
+                        respostas_extras_salvar[item["chave"]] = val_item
+            modalidade_final = respostas_extras_salvar.get("modalidade_influente", "")
+            forma_final = respostas_extras_salvar.get("forma_expressao", "")
 
             agora = time.time()
             start_t = sessao.get("start_time", agora)
@@ -1686,6 +1928,7 @@ def construir_interface(
                     tempo_analise_segundos=tempo_analise,
                     modalidade_influente=modalidade_final,
                     forma_expressao=forma_final,
+                    respostas_adicionais=respostas_extras_salvar,
                 )
             except Exception as exc:
                 return (
@@ -1705,7 +1948,8 @@ def construir_interface(
             pos = estado_f["posicao_concluida"]
             tot = estado_f["total_videos"]
             vid = estado_f["video_atual"]
-            opcoes_proxima = list(estado_f.get("opcoes_posicao", []) or opcoes_posicao)
+            opcoes_proxima = list(estado_f.get("opcoes_posicao", []) or fluxo[0]["opcoes"])
+            perguntas_adicionais_prox = list(estado_f.get("perguntas_adicionais", sessao.get("perguntas_adicionais", [])))
             pergunta_tpl = str(sessao.get("pergunta_template", "") or estado_f.get("pergunta", ""))
             prev_t = sessao.get("previous_target", "") or str(estado_f.get("target_anterior", "") or "")
             v_html, p_html, pb, novo_target = renderizar_video_rotulador(
@@ -1717,6 +1961,7 @@ def construir_interface(
                 tarefa_titulo=str(sessao.get("tarefa_titulo", "") or estado_f.get("titulo", "")),
                 rotulador_nome=str(nome_u),
                 video_transition=True,
+                total_etapas=1 + len(perguntas_adicionais_prox),
             )
 
             sessao_atualizada = dict(sessao)
@@ -1724,10 +1969,9 @@ def construir_interface(
             sessao_atualizada["assignment_id"] = vid.get("assignment_id", "") if vid else ""
             sessao_atualizada["previous_target"] = novo_target
             sessao_atualizada["opcoes_posicao"] = opcoes_proxima
+            sessao_atualizada["perguntas_adicionais"] = perguntas_adicionais_prox
             sessao_atualizada["etapa_anotacao"] = "posicao"
-            sessao_atualizada["posicao_selecionada"] = ""
-            sessao_atualizada["modalidade_selecionada"] = ""
-            sessao_atualizada["expressao_selecionada"] = ""
+            _sincronizar_respostas_sessao(sessao_atualizada, {})
             sessao_atualizada["pergunta_posicao_texto"] = (
                 formatar_pergunta_com_target(pergunta_tpl, novo_target) if vid else ""
             )
@@ -1790,6 +2034,7 @@ def construir_interface(
             tot = estado_f["total_videos"]
             vid = estado_f["video_atual"]
             opcoes_proxima = list(estado_f.get("opcoes_posicao", []) or sessao.get("opcoes_posicao", []))
+            perguntas_adicionais_prox = list(estado_f.get("perguntas_adicionais", sessao.get("perguntas_adicionais", [])))
             pergunta_tpl = str(sessao.get("pergunta_template", "") or estado_f.get("pergunta", ""))
             prev_t = sessao.get("previous_target", "") or str(estado_f.get("target_anterior", "") or "")
             v_html, p_html, pb, novo_target = renderizar_video_rotulador(
@@ -1801,6 +2046,7 @@ def construir_interface(
                 tarefa_titulo=str(sessao.get("tarefa_titulo", "") or estado_f.get("titulo", "")),
                 rotulador_nome=str(nome_u),
                 video_transition=True,
+                total_etapas=1 + len(perguntas_adicionais_prox),
             )
 
             sessao_atualizada = dict(sessao)
@@ -1808,10 +2054,9 @@ def construir_interface(
             sessao_atualizada["assignment_id"] = vid.get("assignment_id", "") if vid else ""
             sessao_atualizada["previous_target"] = novo_target
             sessao_atualizada["opcoes_posicao"] = opcoes_proxima
+            sessao_atualizada["perguntas_adicionais"] = perguntas_adicionais_prox
             sessao_atualizada["etapa_anotacao"] = "posicao"
-            sessao_atualizada["posicao_selecionada"] = ""
-            sessao_atualizada["modalidade_selecionada"] = ""
-            sessao_atualizada["expressao_selecionada"] = ""
+            _sincronizar_respostas_sessao(sessao_atualizada, {})
             sessao_atualizada["pergunta_posicao_texto"] = (
                 formatar_pergunta_com_target(pergunta_tpl, novo_target) if vid else ""
             )
@@ -1871,6 +2116,7 @@ def construir_interface(
                 version_name=f"rodada_tarefa_{t_id}",
                 opcoes_tarefa=list(tarefa_meta.get("opcoes_posicao", [])),
                 total_reservas=metricas.get("total_videos_reservas", 0),
+                perguntas_adicionais=list(tarefa_meta.get("perguntas_adicionais", [])),
             )
 
             res_path = str(arquivos.arquivo_resultados) if arquivos.arquivo_resultados.exists() else None
@@ -2163,6 +2409,21 @@ def construir_interface(
             btn_tab_passo3,
         ]
 
+        wizard_extras_campos_intercalados: List[Any] = []
+        for idx_campo in range(MAX_PERGUNTAS_ADICIONAIS):
+            wizard_extras_campos_intercalados.append(wizard_extra_enunciados[idx_campo])
+            wizard_extras_campos_intercalados.append(wizard_extra_opcoes[idx_campo])
+
+        wizard_extras_inputs = [wizard_extras_count, wizard_extras_keys, *wizard_extras_campos_intercalados]
+        wizard_extras_outputs = [
+            wizard_extras_count,
+            wizard_extras_keys,
+            *wizard_extra_cards,
+            *wizard_extra_enunciados,
+            *wizard_extra_opcoes,
+            btn_adicionar_pergunta,
+        ]
+
         btn_ir_criar_tarefa.click(
             abrir_wizard_criacao,
             inputs=[],
@@ -2178,8 +2439,28 @@ def construir_interface(
                 btn_tab_passo1,
                 btn_tab_passo2,
                 btn_tab_passo3,
+                *wizard_extras_outputs,
             ],
         )
+
+        btn_adicionar_pergunta.click(
+            adicionar_pergunta_wizard,
+            inputs=wizard_extras_inputs,
+            outputs=wizard_extras_outputs,
+        )
+
+        btn_restaurar_perguntas_padrao.click(
+            restaurar_perguntas_padrao_wizard,
+            inputs=[],
+            outputs=wizard_extras_outputs,
+        )
+
+        for idx_rem, btn_rem in enumerate(wizard_extra_remove_btns):
+            btn_rem.click(
+                _criar_handler_remover_pergunta_wizard(idx_rem),
+                inputs=wizard_extras_inputs,
+                outputs=wizard_extras_outputs,
+            )
 
         btn_voltar_hub_wizard.click(
             voltar_hub_de_wizard,
@@ -2279,6 +2560,9 @@ def construir_interface(
                 wizard_admin_como_rotulador,
                 wizard_arquivo_videos,
                 wizard_qtd_principal,
+                wizard_extras_count,
+                wizard_extras_keys,
+                *wizard_extras_campos_intercalados,
             ],
             "outputs": [wizard_mensagem, wizard_convite, wizard_aviso],
         }

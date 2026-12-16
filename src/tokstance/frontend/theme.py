@@ -1721,6 +1721,130 @@ APP_CSS = """
         font-weight: 700 !important;
         width: 100% !important;
     }
+    /* Construtor de Perguntas Adicionais na Etapa 1 do Wizard */
+    .wizard-extra-questions-box {
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 16px 18px !important;
+        margin-top: 10px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 12px !important;
+    }
+    .wizard-extra-questions-box > .block,
+    .wizard-extra-questions-box .html-container {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    .wizard-extra-header {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 12px !important;
+        flex-wrap: wrap !important;
+    }
+    .wizard-extra-header-title {
+        font-size: 14px !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        margin: 0 0 2px 0 !important;
+    }
+    .wizard-extra-header-desc {
+        font-size: 12.5px !important;
+        color: #64748b !important;
+        margin: 0 !important;
+        line-height: 1.4 !important;
+    }
+    .wizard-extra-q-card {
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-left: 3px solid #9c0014 !important;
+        border-radius: 10px !important;
+        padding: 12px 14px !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+        gap: 8px !important;
+    }
+    .wizard-extra-q-header-row {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 10px !important;
+        margin: 0 !important;
+    }
+    .wizard-extra-q-header-row > .block,
+    .wizard-extra-q-header-row .html-container {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    .wizard-extra-q-badge {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        font-size: 12px !important;
+        font-weight: 800 !important;
+        color: #9c0014 !important;
+        background: #fff1f2 !important;
+        border: 1px solid #fecdd3 !important;
+        border-radius: 999px !important;
+        padding: 3px 10px !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.04em !important;
+    }
+    .wizard-remove-q-btn,
+    button.wizard-remove-q-btn {
+        height: 30px !important;
+        min-height: 30px !important;
+        max-height: 30px !important;
+        padding: 0 12px !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        border-radius: 7px !important;
+        color: #9c0014 !important;
+        border: 1px solid #fecdd3 !important;
+        background: #ffffff !important;
+        box-shadow: none !important;
+    }
+    .wizard-remove-q-btn:hover,
+    button.wizard-remove-q-btn:hover {
+        background: #fff1f2 !important;
+        border-color: #9c0014 !important;
+        color: #7a0010 !important;
+    }
+    .wizard-extra-actions-row {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 10px !important;
+        margin-top: 2px !important;
+        flex-wrap: wrap !important;
+    }
+    .wizard-add-q-btn,
+    button.wizard-add-q-btn {
+        height: 36px !important;
+        min-height: 36px !important;
+        padding: 0 16px !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        border-radius: 8px !important;
+    }
+    .wizard-reset-q-btn,
+    button.wizard-reset-q-btn {
+        height: 36px !important;
+        min-height: 36px !important;
+        padding: 0 14px !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        border-radius: 8px !important;
+    }
     .wizard-file-upload {
         margin-bottom: 14px !important;
         border-radius: 8px !important;
