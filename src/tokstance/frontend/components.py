@@ -143,22 +143,16 @@ def render_video_card(
 
 
 def generate_progress_bar(position: int, total: int, novo_video: bool = False) -> str:
-    """Renderiza a barra de progresso visual com contador, percentual e sinalizacao de transicao de video."""
+    """Renderiza a barra de progresso visual com contador e percentual."""
     percent = int((position / total) * 100) if total > 0 else 100
-    badge_novo = (
-        "<span class='progress-new-video-pill'>● Próximo vídeo</span>"
-        if novo_video and position < total
-        else "<span></span>"
-    )
     classe_fill = " progress-bar-fill-pulse" if novo_video else ""
     return f"""
     <div class='labeler-progress-wrapper' style="width: 100%; margin: 2px 0 6px 0;">
         <div style="width: 100%; background-color: #e2e8f0; border-radius: 4px; height: 6px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);">
             <div class='{classe_fill}' style="width: {percent}%; background-color: #9c0014; height: 100%; transition: width 0.45s ease;"></div>
         </div>
-        <div class='labeler-progress-footer' style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #475569; font-weight: 700; margin-top: 4px;">
-            {badge_novo}
-            <span>{position} de {total} ({percent}%)</span>
+        <div style="text-align: right; font-size: 12px; color: #475569; font-weight: 700; margin-top: 4px;">
+            {position} de {total} ({percent}%)
         </div>
     </div>
     """

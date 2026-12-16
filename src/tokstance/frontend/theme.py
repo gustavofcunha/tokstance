@@ -2875,11 +2875,6 @@ APP_CSS = """
         0% { border-color: #9c0014; box-shadow: 0 0 0 4px rgba(156, 0, 20, 0.14); }
         100% { border-color: #e2e8f0; box-shadow: none; }
     }
-    @keyframes progressPillEnter {
-        0% { opacity: 0; transform: translateY(-3px) scale(0.94); }
-        15% { opacity: 1; transform: translateY(0) scale(1); }
-        100% { opacity: 1; transform: translateY(0) scale(1); }
-    }
     .video-card.video-card-enter {
         animation: videoCardEnter 0.48s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
@@ -2888,20 +2883,6 @@ APP_CSS = """
     }
     .video-card.video-card-enter .video-context-column {
         animation: videoContextFlash 1.15s ease-out !important;
-    }
-    .progress-new-video-pill {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 4px !important;
-        padding: 1px 8px !important;
-        border-radius: 999px !important;
-        background: #fff0f2 !important;
-        border: 1px solid #ffd6dc !important;
-        color: #9c0014 !important;
-        font-size: 11px !important;
-        font-weight: 700 !important;
-        letter-spacing: 0.02em !important;
-        animation: progressPillEnter 0.45s ease-out !important;
     }
     .video-meta {
         background: #fffafa !important;
