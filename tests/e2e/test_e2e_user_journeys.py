@@ -842,7 +842,7 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
         quantidade_videos_principal=4,
         titulo="Estudo Modalidade E2E",
         pergunta="Qual a posição expressa no vídeo em relação ao target?",
-        opcoes_posicao=["Contra", "A Favor", "Neutro", "Não sei", "Vídeo não carregou"],
+        opcoes_posicao=["Contra", "A Favor", "Neutro", "Vídeo não relacionado ao target", "Não sei", "Vídeo não carregou"],
         numero_vagas=1,
         percentual_sobreposicao=0.0,
         codigo_convite=f"TOK-M{int(time.time() * 1000) % 100000}",
@@ -906,6 +906,8 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     controles.get_by_text("Pergunta 2/3").wait_for(timeout=10000)
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
     controles.get_by_text("Pergunta 3/3").wait_for(timeout=10000)
+    #assert quando P1 != "Vídeo não relacionado ao target", P3 omite essa alternativa
+    assert "Vídeo não relacionado ao target" not in pagina_navegador.locator(".annotation-controls").inner_text()
     pagina_navegador.locator(".annotation-controls label", has_text="Irônico, sarcático ou humorístico").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
     pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"1 de ")).wait_for(timeout=10000)
@@ -922,12 +924,21 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"3 de ")).wait_for(timeout=10000)
     assert "Qual a modalidade de mídia que MAIS influenciou a classificação?" not in controles.inner_text()
 
-    #assert persistencia exata no SQLite incluindo P1 alterada, P2 e P3
+    #act video 4: seleciona "Vídeo não relacionado ao target" -> exibe P2 (Pergunta 2/2), NAO exibe P3,
+    # e responde P3 automaticamente como "Vídeo não relacionado ao target"
+    pagina_navegador.locator(".annotation-controls label", has_text="Vídeo não relacionado ao target").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    controles.get_by_text("Pergunta 2/2").wait_for(timeout=10000)
+    pagina_navegador.locator(".annotation-controls label", has_text="Elementos visuais").click()
+    pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
+    pagina_navegador.locator(".labeler-controls-column").get_by_text(re.compile(r"4 de ")).wait_for(timeout=10000)
+
+    #assert persistencia exata no SQLite incluindo P1 alterada, P2, P3 e auto-preenchimento de nao relacionado
     linhas = banco.consultar_todos(
         "SELECT stance, modalidade_influente, forma_expressao FROM anotacoes WHERE tarefa_id = ? ORDER BY anotacao_id ASC;",
         (t_id,),
     )
-    assert len(linhas) == 3
+    assert len(linhas) == 4
     assert linhas[0] == {
         "stance": "A Favor",
         "modalidade_influente": "Texto na tela do vídeo",
@@ -935,6 +946,11 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     }
     assert linhas[1] == {"stance": "Não sei", "modalidade_influente": "", "forma_expressao": ""}
     assert linhas[2] == {"stance": "Vídeo não carregou", "modalidade_influente": "", "forma_expressao": ""}
+    assert linhas[3] == {
+        "stance": "Vídeo não relacionado ao target",
+        "modalidade_influente": "Elementos visuais",
+        "forma_expressao": "Vídeo não relacionado ao target",
+    }
 
     #act volta ao hub e abre Console Administrativo para validar visualizacoes de P2 e P3
     pagina_navegador.get_by_role("button", name=re.compile(r"← Sair")).click()

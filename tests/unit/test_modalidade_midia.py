@@ -287,7 +287,11 @@ def test_ui_fluxo_tres_etapas_revisao_recolhida_e_edicao_inline(tmp_path: Path) 
     ) = res_s2
     assert PERGUNTA_FORMA_EXPRESSAO in perg_s3
     assert "Pergunta 3/3" in perg_s3
-    assert [c[0] if isinstance(c, tuple) else c for c in radio_s3["choices"]] == list(OPCOES_FORMA_EXPRESSAO)
+    opcoes_p3_visiveis = [c[0] if isinstance(c, tuple) else c for c in radio_s3["choices"]]
+    assert opcoes_p3_visiveis == [
+        o for o in OPCOES_FORMA_EXPRESSAO if o != "Vídeo não relacionado ao target"
+    ]
+    assert "Vídeo não relacionado ao target" not in opcoes_p3_visiveis
     assert "A Favor" in rev_antes_s3
     assert "Áudio/transcrição do vídeo" in rev_antes_s3
     assert "tokstanceEditarEtapa('posicao')" in rev_antes_s3
@@ -621,3 +625,83 @@ def test_perguntas_personalizaveis_zero_adicionais_e_quarta_pergunta_custom(tmp_
     )
     assert "Qual emoção predomina no vídeo?" in html_4q
     assert "Raiva" in html_4q
+
+
+@pytest.mark.unit
+def test_regra_condicional_video_nao_relacionado_p1_e_p3(tmp_path: Path) -> None:
+    banco = BancoDadosSQLite(tmp_path / "nao_rel.db")
+    repo_u = RepositorioUsuarios(banco)
+    repo_e = RepositorioEstudo(banco, repo_u)
+    auth = ServicoAutenticacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e, rodadas_bcrypt=4)
+    admin = ServicoAdministracao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    fila = ServicoFilaAnotacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+
+    u = auth.cadastrar_usuario("rot_nrel", "SenhaForte123", email="nrel@ufmg.br")
+    tarefa = admin.criar_nova_tarefa(
+        usuario_administrador_id=int(u["usuario_id"]),
+        pool_videos=_criar_pool_videos(),
+        quantidade_videos_principal=3,
+        numero_vagas=1,
+        codigo_convite="TOK-NREL1",
+        permitir_admin_como_rotulador=True,
+    )
+    t_id = int(tarefa["tarefa_id"])
+
+    app = construir_interface(servico_auth=auth, servico_fila=fila, servico_admin=admin)
+    h = _extrair_handlers(app)
+    sessao = h["processar_acao_hub"](
+        f"rotular:{t_id}",
+        {"usuario_id": int(u["usuario_id"]), "nome_usuario": "rot_nrel", "nome_completo": ""},
+    )[-1]
+
+    # Video 1: P1 = "Vídeo não relacionado ao target" -> exibe P2 (Pergunta 2/2), NAO exibe P3,
+    # e ao concluir P2 salva P3 automaticamente como "Vídeo não relacionado ao target"
+    res_p1 = h["salvar_resposta_rotulador"]("Vídeo não relacionado ao target", sessao)
+    assert PERGUNTA_MODALIDADE_MIDIA in res_p1[1]
+    assert "Pergunta 2/2" in res_p1[1]
+    assert res_p1[-1]["etapa_anotacao"] == "modalidade"
+
+    res_p2 = h["salvar_resposta_rotulador"]("Elementos visuais", res_p1[-1])
+    assert "resposta salva com sucesso." in str(res_p2[4]).lower()
+    assert res_p2[-1]["etapa_anotacao"] == "posicao"
+
+    df_1 = repo_e.carregar_anotacoes_tarefa_df(t_id)
+    assert len(df_1) == 1
+    assert df_1.loc[0, "stance"] == "Vídeo não relacionado ao target"
+    assert df_1.loc[0, "modalidade_influente"] == "Elementos visuais"
+    assert df_1.loc[0, "forma_expressao"] == "Vídeo não relacionado ao target"
+
+    # Video 2: P1 = "Neutro" -> exibe P2 (Pergunta 2/3) e P3 (Pergunta 3/3) OMITINDO "Vídeo não relacionado ao target"
+    res_v2_p1 = h["salvar_resposta_rotulador"]("Neutro", res_p2[-1])
+    assert "Pergunta 2/3" in res_v2_p1[1]
+    res_v2_p2 = h["salvar_resposta_rotulador"]("Descrição do vídeo", res_v2_p1[-1])
+    assert "Pergunta 3/3" in res_v2_p2[1]
+    opcoes_p3 = [c[0] if isinstance(c, tuple) else c for c in res_v2_p2[3]["choices"]]
+    assert "Vídeo não relacionado ao target" not in opcoes_p3
+    assert len(opcoes_p3) == 4
+
+    # Alterar P1 estando na P3 para "Vídeo não relacionado ao target" oculta P3 e salva direto apos P2
+    res_edit = h["editar_etapa_rotulador"]("posicao:999", "Explícito e direto", res_v2_p2[-1])
+    res_alt_p1 = h["salvar_resposta_rotulador"]("Vídeo não relacionado ao target", res_edit[-1])
+    assert "Pergunta 2/2" in res_alt_p1[1]
+    assert res_alt_p1[8] == ""  # P3 foi removida do rascunho/revisao abaixo
+    res_alt_p2 = h["salvar_resposta_rotulador"]("Descrição do vídeo", res_alt_p1[-1])
+    assert "resposta salva com sucesso." in str(res_alt_p2[4]).lower()
+
+    df_2 = repo_e.carregar_anotacoes_tarefa_df(t_id)
+    assert len(df_2) == 2
+    assert df_2.loc[1, "stance"] == "Vídeo não relacionado ao target"
+    assert df_2.loc[1, "forma_expressao"] == "Vídeo não relacionado ao target"
+
+    # Backend rejeita explicitamente "Vídeo não relacionado ao target" na P3 quando P1 != nao relacionado
+    aid_3 = res_alt_p2[-1]["assignment_id"]
+    with pytest.raises(ValueError, match="só pode ser usada quando a Pergunta 1"):
+        fila.salvar_anotacao_e_avancar(
+            tarefa_id=t_id,
+            nome_usuario="rot_nrel",
+            assignment_id=aid_3,
+            posicao="A Favor",
+            tempo_analise_segundos=12.0,
+            modalidade_influente="Texto na tela do vídeo",
+            forma_expressao="Vídeo não relacionado ao target",
+        )

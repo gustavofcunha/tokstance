@@ -22,6 +22,7 @@ from tokstance.backend.domain.models import (
     POOL_RESERVA,
     chave_par_rotulos,
     deve_pular_pergunta_modalidade,
+    eh_video_nao_relacionado_ao_target,
     gerar_combinacoes_rotulos,
     limpar_usuarios,
     normalizar_perguntas_adicionais,
@@ -1527,6 +1528,9 @@ def construir_interface(
                     target,
                 )
             opcoes_posicao = list(sessao.get("opcoes_posicao", []) or [])
+            respostas_atuais = _obter_respostas_video(sessao)
+            nao_relacionado_p1 = eh_video_nao_relacionado_ao_target(respostas_atuais.get("posicao", ""))
+
             fluxo: List[Dict[str, Any]] = [
                 {
                     "etapa_id": "posicao",
@@ -1545,6 +1549,18 @@ def construir_interface(
                 opcoes_item = [str(o).strip() for o in (item.get("opcoes") or []) if str(o).strip()]
                 if not chave or len(opcoes_item) < 2:
                     continue
+                if chave == "forma_expressao":
+                    opcao_nao_rel = next(
+                        (opc for opc in opcoes_item if eh_video_nao_relacionado_ao_target(opc)),
+                        None,
+                    )
+                    if opcao_nao_rel is not None:
+                        if nao_relacionado_p1:
+                            # P1 == "Video nao relacionado ao target": oculta P3 e responde automaticamente no salvamento
+                            continue
+                        opcoes_item = [
+                            opc for opc in opcoes_item if not eh_video_nao_relacionado_ao_target(opc)
+                        ]
                 enun_fmt = formatar_pergunta_adicional(str(item.get("enunciado", "") or ""), target)
                 fluxo.append(
                     {
@@ -1755,13 +1771,11 @@ def construir_interface(
             val_atual = str(respostas.get(etapa_real, "") or "")
 
             if idx_destino == 0:
-                pergunta_html = str(sessao_atualizada.get("pergunta_posicao_html", "") or "")
-                if not pergunta_html:
-                    pergunta_html = renderizar_pergunta_etapa_html(
-                        texto_pergunta=item_dest["enunciado"],
-                        etapa_atual=1,
-                        total_etapas=total_etapas,
-                    )
+                pergunta_html = renderizar_pergunta_etapa_html(
+                    texto_pergunta=item_dest["enunciado"],
+                    etapa_atual=1,
+                    total_etapas=total_etapas,
+                )
                 return (
                     revisao_antes,
                     pergunta_html,
@@ -1883,12 +1897,20 @@ def construir_interface(
             sessao_atualizada = dict(sessao)
             respostas = _obter_respostas_video(sessao_atualizada)
             respostas[item_atual["etapa_id"]] = escolha_limpa
+            if idx_atual == 0:
+                if eh_video_nao_relacionado_ao_target(escolha_limpa) or eh_video_nao_relacionado_ao_target(respostas.get("expressao", "")):
+                    respostas.pop("expressao", None)
             _sincronizar_respostas_sessao(sessao_atualizada, respostas)
             sessao_atualizada["pergunta_posicao_texto"] = fluxo[0]["enunciado"]
 
+            # Recalcula o fluxo apos gravar P1 (ex: ocultar P3 quando P1 == "Video nao relacionado ao target")
+            fluxo_atualizado = _obter_fluxo_perguntas_sessao(sessao_atualizada)
+            ids_fluxo_atualizado = [item["etapa_id"] for item in fluxo_atualizado]
+            idx_pos_atual = ids_fluxo_atualizado.index(item_atual["etapa_id"]) if item_atual["etapa_id"] in ids_fluxo_atualizado else idx_atual
+
             pular_complementares = (idx_atual == 0) and deve_pular_pergunta_modalidade(escolha_limpa)
-            if not pular_complementares and idx_atual < len(fluxo) - 1:
-                proxima_etapa = fluxo[idx_atual + 1]["etapa_id"]
+            if not pular_complementares and idx_pos_atual < len(fluxo_atualizado) - 1:
+                proxima_etapa = fluxo_atualizado[idx_pos_atual + 1]["etapa_id"]
                 rev_antes, perg_html, radio_upd, rev_depois, erro_upd, sessao_atualizada = _abrir_etapa_expandida(
                     proxima_etapa, sessao_atualizada
                 )
@@ -1908,10 +1930,22 @@ def construir_interface(
             posicao_final = str(respostas.get("posicao", "") or "").strip()
             respostas_extras_salvar: Dict[str, str] = {}
             if not pular_complementares:
-                for item in fluxo[1:]:
+                for item in fluxo_atualizado[1:]:
                     val_item = str(respostas.get(item["etapa_id"], "") or "").strip()
                     if val_item:
                         respostas_extras_salvar[item["chave"]] = val_item
+                if eh_video_nao_relacionado_ao_target(posicao_final):
+                    perguntas_cfg = sessao_atualizada.get("perguntas_adicionais")
+                    if perguntas_cfg is None:
+                        perguntas_cfg = obter_perguntas_adicionais_padrao()
+                    for p_cfg in perguntas_cfg:
+                        if isinstance(p_cfg, dict) and str(p_cfg.get("chave", "")).strip() == "forma_expressao":
+                            opcao_nao_rel = next(
+                                (opc for opc in (p_cfg.get("opcoes") or []) if eh_video_nao_relacionado_ao_target(opc)),
+                                None,
+                            )
+                            if opcao_nao_rel is not None:
+                                respostas_extras_salvar["forma_expressao"] = str(opcao_nao_rel).strip()
             modalidade_final = respostas_extras_salvar.get("modalidade_influente", "")
             forma_final = respostas_extras_salvar.get("forma_expressao", "")
 

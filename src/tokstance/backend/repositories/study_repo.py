@@ -23,6 +23,7 @@ from tokstance.backend.domain.models import (
     COLUNAS_VIDEO,
     DISTANCIAS_ROTULOS_PADRAO,
     NOME_TAREFA_PADRAO,
+    OPCAO_VIDEO_NAO_RELACIONADO,
     OPCOES_FORMA_EXPRESSAO,
     OPCOES_MODALIDADE_MIDIA,
     OPCOES_TAREFA_PADRAO,
@@ -33,6 +34,7 @@ from tokstance.backend.domain.models import (
     POOL_RESERVA,
     TIPOS_POOL_VALIDOS,
     dividir_videos_principal_e_reserva,
+    eh_video_nao_relacionado_ao_target,
     gerar_combinacoes_rotulos,
     normalizar_perguntas_adicionais,
     obter_perguntas_adicionais_padrao,
@@ -655,6 +657,24 @@ class RepositorioEstudo:
         forma_param = str(forma_expressao or "").strip()
         if forma_param:
             respostas_extras_brutas["forma_expressao"] = forma_param
+
+        # Regra condicional P1 <-> P3 (forma_expressao):
+        # 1) Se P1 == "Vídeo não relacionado ao target" e a tarefa possui P3 com essa alternativa,
+        #    responde P3 automaticamente com "Vídeo não relacionado ao target".
+        # 2) Se P1 != "Vídeo não relacionado ao target", P3 nao pode receber "Vídeo não relacionado ao target".
+        if "forma_expressao" in perguntas_extras_map:
+            opcoes_p3 = list(perguntas_extras_map["forma_expressao"].get("opcoes") or [])
+            opcao_nao_rel_p3 = next(
+                (opc for opc in opcoes_p3 if eh_video_nao_relacionado_ao_target(opc)),
+                None,
+            )
+            if opcao_nao_rel_p3 is not None:
+                if eh_video_nao_relacionado_ao_target(posicao_limpa):
+                    respostas_extras_brutas["forma_expressao"] = opcao_nao_rel_p3
+                elif eh_video_nao_relacionado_ao_target(respostas_extras_brutas.get("forma_expressao")):
+                    raise ValueError(
+                        f"A opção '{OPCAO_VIDEO_NAO_RELACIONADO}' na Pergunta 3 só pode ser usada quando a Pergunta 1 também indicar vídeo não relacionado ao target."
+                    )
 
         respostas_extras_limpas: dict[str, str] = {}
         for chave_extra, val_extra in respostas_extras_brutas.items():

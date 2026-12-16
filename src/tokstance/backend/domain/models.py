@@ -88,14 +88,26 @@ OPCOES_MODALIDADE_MIDIA = (
     "Nenhum dos anteriores",
 )
 
+OPCAO_VIDEO_NAO_RELACIONADO = "Vídeo não relacionado ao target"
+
 PERGUNTA_FORMA_EXPRESSAO = "Como o posicionamento é expresso neste vídeo?"
 OPCOES_FORMA_EXPRESSAO = (
     "Explícito e direto",
     "Implícito e indireto",
     "Irônico, sarcático ou humorístico",
     "Vídeo neutro ou sem posicionamento claro",
-    "Vídeo não relacionado ao target",
+    OPCAO_VIDEO_NAO_RELACIONADO,
 )
+
+
+def eh_video_nao_relacionado_ao_target(resposta: str | None) -> bool:
+    """Retorna True quando a resposta indica que o video nao esta relacionado ao target."""
+    if not resposta:
+        return False
+    normalizado = unicodedata.normalize("NFKD", str(resposta).strip().lower())
+    sem_acento = "".join(ch for ch in normalizado if not unicodedata.combining(ch))
+    limpo = " ".join(sem_acento.split())
+    return ("nao relacionado ao target" in limpo) or ("nao relacionado ao alvo" in limpo)
 
 MAX_PERGUNTAS_ADICIONAIS = 6
 
