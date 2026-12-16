@@ -77,6 +77,7 @@ def render_video_card(
     highlight_target: bool = False,
     tarefa_titulo: str = "",
     rotulador_nome: str = "",
+    video_transition: bool = False,
 ) -> str:
     """Renderiza os blocos independentes de metadados (tarefa, target, descricao, transcricao) e o player TikTok."""
     target = str(item.get("target", "") or "").strip()
@@ -112,10 +113,12 @@ def render_video_card(
     description_class = "video-description" if description else "video-description unavailable"
     transcription_class = "video-transcription" if transcription else "video-transcription unavailable"
     transicao_classe = " target-transition" if highlight_target else ""
+    video_enter_classe = " video-card-enter" if video_transition else ""
+    video_nonce = f"{time.time_ns()}" if video_transition else ""
     target_badge_html = f"<span class='target-name-badge'>{escape(target)}</span>" if target else ""
 
     return f"""
-    <div class='video-card'>
+    <div class='video-card{video_enter_classe}' data-video-nonce='{video_nonce}'>
         <div class='video-context-column'>
             {cabecalho_html}
             <div class='video-meta{transicao_classe}'><strong>Target:</strong> {target_badge_html}</div>
@@ -127,6 +130,10 @@ def render_video_card(
                 <div class='metadata-title'>Transcrição do áudio <span class='transcription-note'>(pode conter erros)</span></div>
                 <div class='metadata-text'>{transcription_html}</div>
             </div>
+            <div class='labeler-warning-stack'>
+                <div>⏳ O player do TikTok pode demorar alguns segundos para carregar.</div>
+                <div>🔊 Certifique-se de que o som do vídeo está habilitado clicando no ícone de som do player do TikTok.</div>
+            </div>
         </div>
         <div class='video-player-column'>
             {render_tiktok(url)}
@@ -135,16 +142,23 @@ def render_video_card(
     """
 
 
-def generate_progress_bar(position: int, total: int) -> str:
-    """Renderiza a barra de progresso visual com contador e percentual."""
+def generate_progress_bar(position: int, total: int, novo_video: bool = False) -> str:
+    """Renderiza a barra de progresso visual com contador, percentual e sinalizacao de transicao de video."""
     percent = int((position / total) * 100) if total > 0 else 100
+    badge_novo = (
+        "<span class='progress-new-video-pill'>● Próximo vídeo</span>"
+        if novo_video and position < total
+        else "<span></span>"
+    )
+    classe_fill = " progress-bar-fill-pulse" if novo_video else ""
     return f"""
-    <div style="width: 100%; margin: 2px 0 6px 0;">
-        <div style="width: 100%; background-color: #e2e8f0; border-radius: 4px; height: 7px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);">
-            <div style="width: {percent}%; background-color: #9c0014; height: 100%; transition: width 0.4s ease;"></div>
+    <div class='labeler-progress-wrapper' style="width: 100%; margin: 2px 0 6px 0;">
+        <div style="width: 100%; background-color: #e2e8f0; border-radius: 4px; height: 6px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);">
+            <div class='{classe_fill}' style="width: {percent}%; background-color: #9c0014; height: 100%; transition: width 0.45s ease;"></div>
         </div>
-        <div style="text-align: right; font-size: 13.5px; color: #475569; font-weight: 700; margin-top: 4px;">
-            {position} de {total} ({percent}%)
+        <div class='labeler-progress-footer' style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #475569; font-weight: 700; margin-top: 4px;">
+            {badge_novo}
+            <span>{position} de {total} ({percent}%)</span>
         </div>
     </div>
     """

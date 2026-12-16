@@ -93,6 +93,15 @@ JS_FORCAR_MODO_CLARO = """
                 el.style.animation = '';
             }
         });
+        document.querySelectorAll('.video-card.video-card-enter').forEach((card) => {
+            const nonce = card.getAttribute('data-video-nonce') || '';
+            if (nonce && card.dataset.lastVideoNonce !== nonce) {
+                card.dataset.lastVideoNonce = nonce;
+                card.classList.remove('video-card-enter');
+                void card.offsetWidth;
+                card.classList.add('video-card-enter');
+            }
+        });
     }
 
     function configurarFuncoesDiscordancia() {
@@ -1120,7 +1129,7 @@ APP_CSS = """
     }
     .workspace-header-title h2 {
         margin: 0 !important;
-        font-size: 22px !important;
+        font-size: 20px !important;
         font-weight: 800 !important;
         color: #0f172a !important;
     }
@@ -2775,9 +2784,9 @@ APP_CSS = """
         min-width: 160px !important;
         flex: 0 0 auto !important;
         width: auto !important;
-        height: 36px !important;
+        height: 34px !important;
         white-space: nowrap !important;
-        font-size: 15px !important;
+        font-size: 13.5px !important;
         font-weight: 700 !important;
     }
     .labeler-layout {
@@ -2852,15 +2861,57 @@ APP_CSS = """
         overflow: visible !important;
         box-sizing: border-box !important;
     }
+    @keyframes videoCardEnter {
+        0% { opacity: 0.25; transform: translateX(18px) scale(0.985); }
+        60% { opacity: 1; transform: translateX(-2px) scale(1); }
+        100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes videoPlayerHalo {
+        0% { box-shadow: 0 0 0 0 rgba(156, 0, 20, 0.45), 0 6px 20px rgba(0, 0, 0, 0.12); border-color: #9c0014; }
+        55% { box-shadow: 0 0 0 8px rgba(156, 0, 20, 0.14), 0 8px 24px rgba(156, 0, 20, 0.18); border-color: #9c0014; }
+        100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); border-color: #cbd5e1; }
+    }
+    @keyframes videoContextFlash {
+        0% { border-color: #9c0014; box-shadow: 0 0 0 4px rgba(156, 0, 20, 0.14); }
+        100% { border-color: #e2e8f0; box-shadow: none; }
+    }
+    @keyframes progressPillEnter {
+        0% { opacity: 0; transform: translateY(-3px) scale(0.94); }
+        15% { opacity: 1; transform: translateY(0) scale(1); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .video-card.video-card-enter {
+        animation: videoCardEnter 0.48s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    .video-card.video-card-enter .video-player-column iframe {
+        animation: videoPlayerHalo 1.15s ease-out !important;
+    }
+    .video-card.video-card-enter .video-context-column {
+        animation: videoContextFlash 1.15s ease-out !important;
+    }
+    .progress-new-video-pill {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+        padding: 1px 8px !important;
+        border-radius: 999px !important;
+        background: #fff0f2 !important;
+        border: 1px solid #ffd6dc !important;
+        color: #9c0014 !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.02em !important;
+        animation: progressPillEnter 0.45s ease-out !important;
+    }
     .video-meta {
         background: #fffafa !important;
         border: 1px solid #ffd6dc !important;
         border-left: 4px solid #9c0014 !important;
         border-radius: 6px !important;
         box-shadow: none !important;
-        padding: 10px 14px !important;
+        padding: 9px 13px !important;
         margin-bottom: 8px !important;
-        font-size: 17px !important;
+        font-size: 15px !important;
         color: #0f172a !important;
         flex: 0 0 auto !important;
         display: flex !important;
@@ -2923,8 +2974,8 @@ APP_CSS = """
         box-shadow: none !important;
         padding: 0 !important;
         margin: 0 !important;
-        font-size: 15.5px !important;
-        line-height: 1.55 !important;
+        font-size: 13.5px !important;
+        line-height: 1.5 !important;
         color: #334155 !important;
         overflow: visible !important;
         flex: 0 0 auto !important;
@@ -2941,15 +2992,15 @@ APP_CSS = """
         color: #64748b !important;
     }
     .metadata-title {
-        font-size: 14.5px !important;
+        font-size: 12.5px !important;
         font-weight: 700 !important;
         text-transform: uppercase !important;
         letter-spacing: 0.5px !important;
         color: #9c0014 !important;
-        margin-bottom: 5px !important;
+        margin-bottom: 4px !important;
     }
     .metadata-text {
-        font-size: 15.5px !important;
+        font-size: 13.5px !important;
         color: #1e293b !important;
         word-break: break-word !important;
     }
@@ -3026,19 +3077,19 @@ APP_CSS = """
         flex-direction: row !important;
         align-items: center !important;
         justify-content: space-between !important;
-        font-size: 14.5px !important;
+        font-size: 12.5px !important;
         gap: 6px !important;
         color: #64748b !important;
-        line-height: 1.35 !important;
+        line-height: 1.3 !important;
     }
     .labeler-info-badge strong {
         color: #0f172a !important;
-        font-size: 15px !important;
+        font-size: 13px !important;
         font-weight: 700 !important;
     }
     .labeler-info-badge .user-pill {
-        font-size: 13.5px !important;
-        padding: 3px 8px !important;
+        font-size: 11.5px !important;
+        padding: 2px 7px !important;
         border-radius: 5px !important;
     }
     .annotation-controls {
@@ -3051,15 +3102,32 @@ APP_CSS = """
         display: flex !important;
         flex-direction: column !important;
         flex-wrap: nowrap !important;
-        gap: 8px !important;
+        gap: 7px !important;
         min-height: 0 !important;
         box-sizing: border-box !important;
         width: 100% !important;
         max-width: 100% !important;
         margin: 0 !important;
     }
+    .video-context-column .labeler-warning-stack {
+        margin-top: auto !important;
+        padding: 12px 0 0 0 !important;
+        margin-bottom: 0 !important;
+        border-top: 1px solid #e2e8f0 !important;
+        border-left: none !important;
+        border-right: none !important;
+        border-bottom: none !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        font-size: 11.5px !important;
+        line-height: 1.45 !important;
+        gap: 4px !important;
+        color: #64748b !important;
+        flex: 0 0 auto !important;
+    }
     .labeler-warning-stack {
-        font-size: 13px !important;
+        font-size: 11.5px !important;
         line-height: 1.45 !important;
         padding: 0 !important;
         margin-bottom: 4px !important;
@@ -3125,7 +3193,7 @@ APP_CSS = """
         gap: 4px !important;
     }
     .step-review-question {
-        font-size: 13px !important;
+        font-size: 11.5px !important;
         font-weight: 600 !important;
         color: #475569 !important;
         line-height: 1.35 !important;
@@ -3142,7 +3210,7 @@ APP_CSS = """
         gap: 6px !important;
     }
     .step-review-answer-label {
-        font-size: 12px !important;
+        font-size: 10.5px !important;
         font-weight: 600 !important;
         color: #64748b !important;
         text-transform: uppercase !important;
@@ -3151,14 +3219,14 @@ APP_CSS = """
     .step-review-answer-badge {
         display: inline-flex !important;
         align-items: center !important;
-        padding: 2px 10px !important;
+        padding: 2px 9px !important;
         border-radius: 999px !important;
         background: #fff0f2 !important;
         border: 1px solid #ffd6dc !important;
         color: #9c0014 !important;
-        font-size: 13.5px !important;
+        font-size: 12px !important;
         font-weight: 700 !important;
-        line-height: 1.35 !important;
+        line-height: 1.3 !important;
     }
     .step-review-edit-btn {
         flex: 0 0 auto !important;
@@ -3166,12 +3234,12 @@ APP_CSS = """
         display: inline-flex !important;
         align-items: center !important;
         gap: 4px !important;
-        padding: 5px 10px !important;
+        padding: 4px 8px !important;
         border-radius: 7px !important;
         border: 1px solid #cbd5e1 !important;
         background: #ffffff !important;
         color: #334155 !important;
-        font-size: 12.5px !important;
+        font-size: 11.5px !important;
         font-weight: 700 !important;
         cursor: pointer !important;
         transition: all 0.15s ease !important;
@@ -3333,7 +3401,7 @@ APP_CSS = """
         background: #9c0014 !important;
     }
     .step-indicator-label {
-        font-size: 12.5px !important;
+        font-size: 11px !important;
         font-weight: 700 !important;
         text-transform: uppercase !important;
         letter-spacing: 0.05em !important;
@@ -3345,10 +3413,10 @@ APP_CSS = """
         flex: 0 0 auto !important;
     }
     .annotation-controls .target-question {
-        padding: 2px 0 6px 0 !important;
+        padding: 2px 0 4px 0 !important;
         margin-bottom: 2px !important;
-        font-size: 18px !important;
-        line-height: 1.4 !important;
+        font-size: 16px !important;
+        line-height: 1.38 !important;
         background: transparent !important;
         background-color: transparent !important;
         border: none !important;
@@ -3359,10 +3427,10 @@ APP_CSS = """
     .annotation-controls .target-question.target-transition {
         position: relative !important;
         overflow: hidden !important;
-        padding: 8px 12px !important;
-        margin-bottom: 6px !important;
-        font-size: 18px !important;
-        line-height: 1.4 !important;
+        padding: 7px 11px !important;
+        margin-bottom: 4px !important;
+        font-size: 16px !important;
+        line-height: 1.38 !important;
         background: #fffafa !important;
         border: 1px solid #ffd6dc !important;
         border-left: 4px solid #9c0014 !important;
@@ -3431,7 +3499,7 @@ APP_CSS = """
     }
     .annotation-controls .wrap-radio > div,
     .annotation-controls .wrap-radio fieldset {
-        gap: 6px !important;
+        gap: 4px !important;
         padding: 0 !important;
         margin: 0 !important;
         border: none !important;
@@ -3439,21 +3507,21 @@ APP_CSS = """
     .annotation-controls .wrap-radio > span,
     .annotation-controls .wrap-radio legend,
     .annotation-controls .wrap-radio span[data-testid="block-info"] {
-        font-size: 14.5px !important;
+        font-size: 12.5px !important;
         font-weight: 700 !important;
         color: #475569 !important;
-        margin-bottom: 6px !important;
+        margin-bottom: 4px !important;
     }
     .annotation-controls .wrap-radio label,
     .annotation-controls .wrap-radio .wrap label {
-        padding: 10px 14px !important;
-        margin-bottom: 4px !important;
-        font-size: 16px !important;
+        padding: 8px 12px !important;
+        margin-bottom: 3px !important;
+        font-size: 14px !important;
         font-weight: 600 !important;
         line-height: 1.35 !important;
         border-radius: 8px !important;
-        min-height: 44px !important;
-        gap: 10px !important;
+        min-height: 36px !important;
+        gap: 9px !important;
         border: 1px solid #cbd5e1 !important;
         background: #ffffff !important;
     }
@@ -3461,7 +3529,7 @@ APP_CSS = """
     .annotation-controls .wrap-radio label div,
     .annotation-controls .wrap-radio .wrap label span {
         font-weight: 600 !important;
-        font-size: 16px !important;
+        font-size: 14px !important;
         line-height: 1.35 !important;
         color: #0f172a !important;
     }
@@ -3475,25 +3543,17 @@ APP_CSS = """
         font-weight: 700 !important;
     }
     .annotation-controls .wrap-radio input[type="radio"] {
-        width: 19px !important;
-        height: 19px !important;
-        min-width: 19px !important;
+        width: 17px !important;
+        height: 17px !important;
+        min-width: 17px !important;
     }
     .annotation-controls .ufmg-btn {
-        height: 42px !important;
-        min-height: 42px !important;
-        font-size: 15.5px !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        font-size: 13.5px !important;
         font-weight: 700 !important;
         margin: 4px 0 2px 0 !important;
-        padding: 0 14px !important;
-        flex: 0 0 auto !important;
-    }
-    .annotation-controls button.labeler-back-step-btn {
-        height: 34px !important;
-        min-height: 34px !important;
-        font-size: 13.5px !important;
         padding: 0 12px !important;
-        margin: 0 !important;
         flex: 0 0 auto !important;
     }
     .annotation-controls button.btn-icon-alerta {
@@ -3510,10 +3570,10 @@ APP_CSS = """
         transform: none !important;
     }
     .annotation-controls .error-btn {
-        height: 34px !important;
-        min-height: 34px !important;
-        font-size: 13.5px !important;
-        padding: 0 12px !important;
+        height: 30px !important;
+        min-height: 30px !important;
+        font-size: 12px !important;
+        padding: 0 10px !important;
         margin: 0 !important;
         flex: 0 0 auto !important;
     }
