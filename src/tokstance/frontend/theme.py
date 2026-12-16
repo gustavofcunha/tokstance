@@ -3305,7 +3305,7 @@ APP_CSS = """
     }
     .expression-time-grid {
         display: grid !important;
-        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)) !important;
         gap: 8px !important;
     }
     @media (max-width: 900px) {

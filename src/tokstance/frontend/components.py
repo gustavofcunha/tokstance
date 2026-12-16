@@ -628,13 +628,13 @@ def renderizar_analise_modalidade_expressao_html(
     total_exp = int(len(serie_exp_validas))
     contagem_exp = serie_exp_validas.value_counts().to_dict() if total_exp > 0 else {}
     max_exp = max(contagem_exp.values()) if contagem_exp else 1
-    paleta_exp = ["#176b87", "#b56b00", "#9c0014", "#704c8a"]
+    paleta_exp = ["#176b87", "#b56b00", "#9c0014", "#704c8a", "#626b73"]
 
     if total_exp > 0:
         nao_explicito = sum(
             contagem_exp.get(opc, 0)
             for opc in OPCOES_FORMA_EXPRESSAO
-            if opc != "Explícito e direto"
+            if opc not in ("Explícito e direto", "Vídeo não relacionado ao target")
         )
         pct_complexo = (nao_explicito / total_exp) * 100.0
         header_exp_badge = (
