@@ -11,15 +11,19 @@ import pytest
 from tokstance.backend.domain.models import (
     OPCOES_FORMA_EXPRESSAO,
     OPCOES_MODALIDADE_MIDIA,
+    OPCOES_TAREFA_PADRAO,
     PERGUNTA_FORMA_EXPRESSAO,
     PERGUNTA_MODALIDADE_MIDIA,
     deve_pular_pergunta_modalidade,
+    gerar_combinacoes_rotulos,
+    limpar_opcoes_linhas,
     obter_perguntas_adicionais_padrao,
 )
 from tokstance.backend.domain.replacements import ler_resultados
 from tokstance.backend.repositories.database import BancoDadosSQLite
 from tokstance.backend.repositories.study_repo import RepositorioEstudo
 from tokstance.backend.repositories.user_repo import RepositorioUsuarios
+from tokstance.backend.security.validators import validar_opcoes_tarefa
 from tokstance.backend.services.admin_service import ServicoAdministracao
 from tokstance.backend.services.auth_service import ServicoAutenticacao
 from tokstance.backend.services.queue_service import ServicoFilaAnotacao
@@ -29,7 +33,7 @@ from tokstance.frontend.components import (
     renderizar_analise_modalidade_expressao_html,
     renderizar_revisao_etapas_html,
 )
-from tokstance.frontend.gradio_ui import construir_interface
+from tokstance.frontend.gradio_ui import construir_interface, gerar_tabela_penalidades_df
 from tokstance.frontend.theme import APP_CSS
 
 
@@ -841,3 +845,140 @@ def test_ui_e_dashboard_opcao_pesquisa_fontes_externas(tmp_path: Path) -> None:
     )
     assert opcao_externa in html_dash
     assert "vote-meta-pill" in html_dash
+
+
+@pytest.mark.unit
+def test_opcoes_padrao_primeira_pergunta_inclui_nao_sei_como_ultima_opcao(tmp_path: Path) -> None:
+    #arrange
+    banco = BancoDadosSQLite(tmp_path / "p1_default.db")
+    repo_u = RepositorioUsuarios(banco)
+    repo_e = RepositorioEstudo(banco, repo_u)
+    auth = ServicoAutenticacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e, rodadas_bcrypt=4)
+    admin = ServicoAdministracao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    fila = ServicoFilaAnotacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    usuario = auth.cadastrar_usuario("admin_p1_def", "SenhaForte123", email="p1def@ufmg.br")
+
+    #act
+    tarefa = admin.criar_nova_tarefa(
+        usuario_administrador_id=int(usuario["usuario_id"]),
+        pool_videos=_criar_pool_videos(),
+        quantidade_videos_principal=2,
+        numero_vagas=1,
+        codigo_convite="TOK-P1DEF",
+        permitir_admin_como_rotulador=True,
+    )
+    app = construir_interface(servico_auth=auth, servico_fila=fila, servico_admin=admin)
+    handlers = _extrair_handlers(app)
+    sessao = handlers["processar_acao_hub"](
+        f"rotular:{tarefa['tarefa_id']}",
+        {"usuario_id": int(usuario["usuario_id"]), "nome_usuario": "admin_p1_def", "nome_completo": ""},
+    )[-1]
+    res_nao_sei = handlers["salvar_resposta_rotulador"]("Não sei", sessao)
+
+    #assert
+    assert OPCOES_TAREFA_PADRAO == (
+        "Contra",
+        "A Favor",
+        "Neutro",
+        "Vídeo não relacionado ao target",
+        "Não sei",
+    )
+    assert tarefa["opcoes_posicao"] == list(OPCOES_TAREFA_PADRAO)
+    assert tarefa["opcoes_posicao"][-1] == "Não sei"
+    assert res_nao_sei[-1]["etapa_anotacao"] == "posicao"
+    df_anot = repo_e.carregar_anotacoes_tarefa_df(int(tarefa["tarefa_id"]))
+    assert df_anot.loc[0, "stance"] == "Não sei"
+    assert df_anot.loc[0, "modalidade_influente"] == ""
+    assert df_anot.loc[0, "forma_expressao"] == ""
+
+
+@pytest.mark.unit
+def test_limpar_opcoes_linhas_e_validadores_preservam_virgulas_nas_alternativas() -> None:
+    #arrange
+    texto_multilinha = (
+        "Explícito e direto\n"
+        "Implícito e indireto\n"
+        "Irônico, sarcástico ou humorístico\n"
+        "Vídeo neutro ou sem posicionamento claro"
+    )
+
+    #act
+    limpas_str = limpar_opcoes_linhas(texto_multilinha)
+    limpas_lista = limpar_opcoes_linhas(list(OPCOES_FORMA_EXPRESSAO))
+    validadas_multilinha = validar_opcoes_tarefa(texto_multilinha)
+    validadas_lista = validar_opcoes_tarefa(["Contra, com ressalvas", "A Favor, sem ressalvas"])
+    combinacoes = gerar_combinacoes_rotulos(["Contra, parcial", "A Favor"])
+    tabela_df = gerar_tabela_penalidades_df("Contra, parcial\nA Favor\nNeutro")
+
+    #assert
+    assert limpas_str == [
+        "Explícito e direto",
+        "Implícito e indireto",
+        "Irônico, sarcástico ou humorístico",
+        "Vídeo neutro ou sem posicionamento claro",
+    ]
+    assert "Irônico, sarcástico ou humorístico" in limpas_lista
+    assert "Irônico" not in limpas_lista
+    assert "sarcástico ou humorístico" not in limpas_lista
+    assert validadas_multilinha == limpas_str
+    assert validadas_lista == ["Contra, com ressalvas", "A Favor, sem ressalvas"]
+    assert list(combinacoes.keys()) == ["Contra, parcial|A Favor"]
+    assert len(tabela_df) == 3
+    assert "Contra, parcial" in set(tabela_df["Opção A"]).union(set(tabela_df["Opção B"]))
+
+
+@pytest.mark.unit
+def test_wizard_submeter_nova_tarefa_nao_divide_opcao_com_virgula_na_p3(tmp_path: Path) -> None:
+    #arrange
+    banco = BancoDadosSQLite(tmp_path / "wizard_virgula.db")
+    repo_u = RepositorioUsuarios(banco)
+    repo_e = RepositorioEstudo(banco, repo_u)
+    auth = ServicoAutenticacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e, rodadas_bcrypt=4)
+    admin = ServicoAdministracao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    fila = ServicoFilaAnotacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    usuario = auth.cadastrar_usuario("adm_virgula", "SenhaForte123", email="virgula@ufmg.br")
+
+    csv_videos = tmp_path / "videos_virgula.csv"
+    _criar_pool_videos().to_csv(csv_videos, index=False)
+
+    app = construir_interface(servico_auth=auth, servico_fila=fila, servico_admin=admin)
+    handlers = _extrair_handlers(app)
+    sessao = {
+        "usuario_id": int(usuario["usuario_id"]),
+        "nome_usuario": "adm_virgula",
+        "nome_completo": "Admin Virgula",
+    }
+    opcoes_p1_txt = "\n".join(OPCOES_TAREFA_PADRAO)
+    tabela_df = gerar_tabela_penalidades_df(opcoes_p1_txt)
+
+    #act
+    handlers["submeter_nova_tarefa"](
+        sessao,
+        "Estudo Preserva Virgula",
+        "Qual a posição?",
+        opcoes_p1_txt,
+        tabela_df,
+        1,
+        0,
+        "TOK-VIRG01",
+        True,
+        str(csv_videos),
+        2,
+        2,
+        ["modalidade_influente", "forma_expressao", "", "", "", ""],
+        PERGUNTA_MODALIDADE_MIDIA,
+        "\n".join(OPCOES_MODALIDADE_MIDIA),
+        PERGUNTA_FORMA_EXPRESSAO,
+        "\n".join(OPCOES_FORMA_EXPRESSAO),
+    )
+
+    #assert
+    tarefas = repo_e.listar_tarefas()
+    assert len(tarefas) == 1
+    tarefa_criada = tarefas[0]
+    assert tarefa_criada["opcoes_posicao"][-1] == "Não sei"
+    p3_cfg = next(p for p in tarefa_criada["perguntas_adicionais"] if p["chave"] == "forma_expressao")
+    assert p3_cfg["opcoes"] == list(OPCOES_FORMA_EXPRESSAO)
+    assert "Irônico, sarcástico ou humorístico" in p3_cfg["opcoes"]
+    assert "Irônico" not in p3_cfg["opcoes"]
+    assert "sarcástico ou humorístico" not in p3_cfg["opcoes"]

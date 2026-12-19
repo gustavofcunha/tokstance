@@ -24,6 +24,7 @@ from tokstance.backend.domain.models import (
     deve_pular_pergunta_modalidade,
     eh_video_nao_relacionado_ao_target,
     gerar_combinacoes_rotulos,
+    limpar_opcoes_linhas,
     limpar_usuarios,
     normalizar_perguntas_adicionais,
     obter_perguntas_adicionais_padrao,
@@ -271,7 +272,7 @@ def renderizar_configuracao_admin_html(tarefa_meta: Dict[str, Any]) -> str:
 
 def gerar_tabela_penalidades_df(opcoes_texto: str) -> pd.DataFrame:
     """Gera um DataFrame com as combinacoes de pares e pesos de penalidade a partir do texto das opcoes."""
-    opcoes = limpar_usuarios(opcoes_texto.splitlines())
+    opcoes = limpar_opcoes_linhas(opcoes_texto)
     if len(opcoes) < 2:
         return pd.DataFrame(columns=["Opção A", "Opção B", "Penalidade"])
 
@@ -1376,7 +1377,7 @@ def construir_interface(
                 msg = "⚠️ Usuário não autenticado."
                 return renderizar_toast_html(msg), gr.update(), renderizar_aviso_inline("Usuário não autenticado.", tipo="erro")
 
-            opcoes = limpar_usuarios(opcoes_txt.splitlines())
+            opcoes = limpar_opcoes_linhas(opcoes_txt)
             if len(opcoes) < 2:
                 msg = "⚠️ A tarefa precisa conter ao menos duas opções de resposta distintas."
                 return renderizar_toast_html(msg), gr.update(), renderizar_aviso_inline("A tarefa precisa conter ao menos duas opções de resposta distintas.", tipo="erro")
@@ -1399,7 +1400,7 @@ def construir_interface(
                     {
                         "chave": str(chaves_lista[i] or ""),
                         "enunciado": str(pares_extras[i][0] or "").strip(),
-                        "opcoes": limpar_usuarios(str(pares_extras[i][1] or "").splitlines()),
+                        "opcoes": limpar_opcoes_linhas(str(pares_extras[i][1] or "")),
                     }
                     for i in range(qtd_ativos)
                 ]

@@ -3,7 +3,7 @@
 import re
 import secrets
 
-from tokstance.backend.domain.models import limpar_usuarios
+from tokstance.backend.domain.models import limpar_opcoes_linhas, limpar_usuarios
 from tokstance.config import (
     TAMANHO_MAXIMO_CAMPO_TEXTO,
     TAMANHO_MAXIMO_USUARIO,
@@ -93,7 +93,10 @@ def validar_opcoes_tarefa(
             nome_campo="opcoes_posicao",
             tamanho_maximo=TAMANHO_MAXIMO_CAMPO_TEXTO * 4,
         )
-    normalizadas = limpar_usuarios(opcoes)
+    if isinstance(opcoes, str) and "\n" not in opcoes:
+        normalizadas = limpar_usuarios(opcoes)
+    else:
+        normalizadas = limpar_opcoes_linhas(opcoes)
     if len(normalizadas) < 2:
         raise ValueError("A tarefa deve possuir pelo menos 2 opções de resposta distintas.")
     validas: list[str] = []

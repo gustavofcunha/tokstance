@@ -75,6 +75,7 @@ OPCOES_TAREFA_PADRAO = (
     "A Favor",
     "Neutro",
     "Vídeo não relacionado ao target",
+    "Não sei",
 )
 
 PERGUNTA_MODALIDADE_MIDIA = (
@@ -221,9 +222,13 @@ DISTANCIAS_ROTULOS_PADRAO: dict[str, float] = {
     "Contra|A Favor": 3.0,
     "Contra|Neutro": 1.0,
     "Contra|Vídeo não relacionado ao target": 2.0,
+    "Contra|Não sei": 1.0,
     "A Favor|Neutro": 1.0,
     "A Favor|Vídeo não relacionado ao target": 2.0,
+    "A Favor|Não sei": 1.0,
     "Neutro|Vídeo não relacionado ao target": 2.0,
+    "Neutro|Não sei": 1.0,
+    "Vídeo não relacionado ao target|Não sei": 1.0,
 }
 
 
@@ -242,13 +247,22 @@ def limpar_usuarios(valor: str | list[str] | tuple[str, ...] | None) -> list[str
     return list(dict.fromkeys(usuario.strip() for usuario in candidatos if usuario.strip()))
 
 
+def limpar_opcoes_linhas(valor: str | list[str] | tuple[str, ...] | None) -> list[str]:
+    """Normaliza uma lista de opcoes de resposta separadas exclusivamente por linha, preservando virgulas."""
+    if isinstance(valor, (list, tuple, set)):
+        candidatos = [str(item) for item in valor]
+    else:
+        candidatos = str(valor or "").splitlines()
+    return list(dict.fromkeys(opcao.strip() for opcao in candidatos if opcao.strip()))
+
+
 def gerar_combinacoes_rotulos(
     opcoes: list[str] | tuple[str, ...],
     distancias_existentes: dict[str, Any] | None = None,
     penalidade_padrao: float = 1.0,
 ) -> dict[str, float]:
     """Gera todas as combinacoes par-a-par de rotulos e seus pesos de penalidade."""
-    opcoes_normalizadas = limpar_usuarios(list(opcoes))
+    opcoes_normalizadas = limpar_opcoes_linhas(list(opcoes))
     tabela_pesos: dict[frozenset[str], float] = {}
     if isinstance(distancias_existentes, dict):
         for par_bruto, peso_bruto in distancias_existentes.items():
@@ -534,7 +548,7 @@ def carregar_configuracao(arquivo_configuracao: Path | None = None) -> dict[str,
         str(config_bruta.get("pergunta") or PERGUNTA_TAREFA_PADRAO).strip()
         or PERGUNTA_TAREFA_PADRAO
     )
-    opcoes_configuradas = limpar_usuarios(config_bruta.get("opcoes_posicao", []))
+    opcoes_configuradas = limpar_opcoes_linhas(config_bruta.get("opcoes_posicao", []))
     opcoes_posicao = (
         opcoes_configuradas
         if len(opcoes_configuradas) >= 2

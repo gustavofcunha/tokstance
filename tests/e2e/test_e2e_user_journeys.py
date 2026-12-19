@@ -977,9 +977,16 @@ def test_e2e_personalizacao_perguntas_no_wizard_e_rotulacao(
     pagina_navegador.locator(".hub-plus-admin").click()
     pagina_navegador.wait_for_selector(".wizard-extra-questions-box", timeout=10000)
 
-    #assert padrao carrega Pergunta 2 e Pergunta 3 padronizadas
+    #assert padrao carrega P1 com "Não sei" no fim e Perguntas 2 e 3 padronizadas
+    opcoes_p1_wizard = [
+        linha.strip()
+        for linha in pagina_navegador.get_by_label("Opções de Resposta (uma por linha)").input_value().splitlines()
+        if linha.strip()
+    ]
+    assert opcoes_p1_wizard[-1] == "Não sei"
     assert "Qual a modalidade de mídia que MAIS influenciou a classificação?" in pagina_navegador.get_by_label("Enunciado da Pergunta 2").input_value()
     assert "Precisei pesquisar sobre o contexto em fontes externas" in pagina_navegador.get_by_label("Opções da Pergunta 2 (uma por linha)").input_value()
+    assert "Irônico, sarcástico ou humorístico" in pagina_navegador.get_by_label("Opções da Pergunta 3 (uma por linha)").input_value()
     assert "Vídeo neutro ou sem posicionamento claro" in pagina_navegador.get_by_label("Opções da Pergunta 3 (uma por linha)").input_value()
 
     #act remove Pergunta 3 e adiciona nova pergunta customizada no lugar

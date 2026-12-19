@@ -169,7 +169,7 @@ def test_parar_rotulacao_registra_evento_de_auditoria_em_logs_acesso(
 
 
 @pytest.mark.unit
-def test_criacao_tarefa_com_preset_padrao_configura_quatro_opcoes_e_pesos(
+def test_criacao_tarefa_com_preset_padrao_configura_cinco_opcoes_e_pesos(
     tmp_path: Path,
 ) -> None:
     banco = BancoDadosSQLite(tmp_path / "preset.db")
@@ -190,7 +190,8 @@ def test_criacao_tarefa_com_preset_padrao_configura_quatro_opcoes_e_pesos(
     )
 
     assert tarefa["titulo"] == "Detecção de Posição"
-    assert len(tarefa["opcoes_posicao"]) == 4
+    assert len(tarefa["opcoes_posicao"]) == 5
+    assert tarefa["opcoes_posicao"][-1] == "Não sei"
     assert tarefa["distancias_rotulos"]["Contra|A Favor"] == 3.0
 
 
