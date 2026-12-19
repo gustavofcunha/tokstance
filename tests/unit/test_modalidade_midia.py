@@ -14,6 +14,7 @@ from tokstance.backend.domain.models import (
     PERGUNTA_FORMA_EXPRESSAO,
     PERGUNTA_MODALIDADE_MIDIA,
     deve_pular_pergunta_modalidade,
+    obter_perguntas_adicionais_padrao,
 )
 from tokstance.backend.domain.replacements import ler_resultados
 from tokstance.backend.repositories.database import BancoDadosSQLite
@@ -705,3 +706,138 @@ def test_regra_condicional_video_nao_relacionado_p1_e_p3(tmp_path: Path) -> None
             modalidade_influente="Texto na tela do vídeo",
             forma_expressao="Vídeo não relacionado ao target",
         )
+
+
+@pytest.mark.unit
+def test_opcao_pesquisa_fontes_externas_definicao_padrao_e_persistencia(tmp_path: Path) -> None:
+    opcao_externa = "Precisei pesquisar sobre o contexto em fontes externas"
+    assert OPCOES_MODALIDADE_MIDIA == (
+        "Texto na tela do vídeo",
+        "Áudio/transcrição do vídeo",
+        "Descrição do vídeo",
+        "Elementos visuais",
+        opcao_externa,
+        "Nenhum dos anteriores",
+    )
+    perguntas_padrao = obter_perguntas_adicionais_padrao()
+    assert perguntas_padrao[0]["chave"] == "modalidade_influente"
+    assert perguntas_padrao[0]["opcoes"] == list(OPCOES_MODALIDADE_MIDIA)
+    assert perguntas_padrao[0]["opcoes"][-2] == opcao_externa
+    assert perguntas_padrao[0]["opcoes"][-1] == "Nenhum dos anteriores"
+
+    banco = BancoDadosSQLite(tmp_path / "fontes_externas.db")
+    repo_u = RepositorioUsuarios(banco)
+    repo_e = RepositorioEstudo(banco, repo_u)
+    auth = ServicoAutenticacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e, rodadas_bcrypt=4)
+    admin = ServicoAdministracao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    fila = ServicoFilaAnotacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+
+    u = auth.cadastrar_usuario("rot_ext", "SenhaForte123", email="rot_ext@ufmg.br")
+    tarefa = admin.criar_nova_tarefa(
+        usuario_administrador_id=int(u["usuario_id"]),
+        pool_videos=_criar_pool_videos(),
+        quantidade_videos_principal=2,
+        numero_vagas=1,
+        codigo_convite="TOK-EXT01",
+        permitir_admin_como_rotulador=True,
+    )
+    t_id = int(tarefa["tarefa_id"])
+    estado = fila.aceitar_aviso_conteudo_sensivel(t_id, "rot_ext")
+    aid_1 = estado["video_atual"]["assignment_id"]
+
+    res = fila.salvar_anotacao_e_avancar(
+        tarefa_id=t_id,
+        nome_usuario="rot_ext",
+        assignment_id=aid_1,
+        posicao="Contra",
+        tempo_analise_segundos=24.3,
+        modalidade_influente=opcao_externa,
+        forma_expressao="Implícito e indireto",
+    )
+    assert res["anotacao_salva"]["modalidade_influente"] == opcao_externa
+
+    # Verifica CSV exportado e leitura retrocompativel
+    caminhos = admin.exportar_arquivos_console(t_id, diretorio_destino=tmp_path / "exp_ext")
+    df_csv = pd.read_csv(caminhos.arquivo_resultados, dtype=str).fillna("")
+    assert df_csv.loc[0, "modalidade_influente"] == opcao_externa
+    df_lido = ler_resultados(caminhos.arquivo_resultados)
+    assert df_lido.loc[0, "modalidade_influente"] == opcao_externa
+
+    # Verifica diario append-only e reconstrucao do banco
+    consolidado = banco.diario_anotacoes.ler_registros_consolidados()
+    assert consolidado[f"{t_id}:{aid_1}"]["modalidade_influente"] == opcao_externa
+    banco.executar("DELETE FROM anotacoes WHERE tarefa_id = ?;", (t_id,))
+    assert banco.diario_anotacoes.reconstruir_banco(banco, tarefa_id=t_id) == 1
+    df_reconstruido = repo_e.carregar_anotacoes_tarefa_df(t_id)
+    assert df_reconstruido.loc[0, "modalidade_influente"] == opcao_externa
+
+
+@pytest.mark.unit
+def test_ui_e_dashboard_opcao_pesquisa_fontes_externas(tmp_path: Path) -> None:
+    opcao_externa = "Precisei pesquisar sobre o contexto em fontes externas"
+    banco = BancoDadosSQLite(tmp_path / "ui_ext.db")
+    repo_u = RepositorioUsuarios(banco)
+    repo_e = RepositorioEstudo(banco, repo_u)
+    auth = ServicoAutenticacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e, rodadas_bcrypt=4)
+    admin = ServicoAdministracao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+    fila = ServicoFilaAnotacao(banco=banco, repo_usuarios=repo_u, repo_estudo=repo_e)
+
+    u = auth.cadastrar_usuario("rot_ui_ext", "SenhaForte123", email="rot_ui_ext@ufmg.br")
+    tarefa = admin.criar_nova_tarefa(
+        usuario_administrador_id=int(u["usuario_id"]),
+        pool_videos=_criar_pool_videos(),
+        quantidade_videos_principal=2,
+        numero_vagas=1,
+        codigo_convite="TOK-UIEXT1",
+        permitir_admin_como_rotulador=True,
+    )
+    t_id = int(tarefa["tarefa_id"])
+
+    app = construir_interface(servico_auth=auth, servico_fila=fila, servico_admin=admin)
+    h = _extrair_handlers(app)
+    sessao = h["processar_acao_hub"](
+        f"rotular:{t_id}",
+        {"usuario_id": int(u["usuario_id"]), "nome_usuario": "rot_ui_ext", "nome_completo": ""},
+    )[-1]
+
+    # Fluxo P1 -> P2 (seleciona fontes externas) -> P3 -> salva
+    res_p1 = h["salvar_resposta_rotulador"]("A Favor", sessao)
+    opcoes_p2 = [c[0] if isinstance(c, tuple) else c for c in res_p1[3]["choices"]]
+    assert opcao_externa in opcoes_p2
+
+    res_p2 = h["salvar_resposta_rotulador"](opcao_externa, res_p1[-1])
+    assert opcao_externa in res_p2[7]  # revisao recolhida acima da P3
+    res_p3 = h["salvar_resposta_rotulador"]("Implícito e indireto", res_p2[-1])
+    assert "resposta salva com sucesso." in str(res_p3[4]).lower()
+
+    df_anot = repo_e.carregar_anotacoes_tarefa_df(t_id)
+    assert len(df_anot) == 1
+    assert df_anot.loc[0, "modalidade_influente"] == opcao_externa
+
+    # Verifica dashboard analitico, matriz cruzada, badge predominante e cores distintas
+    html_secao = renderizar_analise_modalidade_expressao_html(df_anot)
+    assert opcao_externa in html_secao
+    assert f"Predominante: <strong>{opcao_externa}</strong> (100%)" in html_secao
+    assert "Modalidade Influente × Forma de Expressão" in html_secao
+    assert "#704c8a" in html_secao
+    assert "#626b73" in html_secao
+
+    html_dash = agreement_summary(
+        agreement_data={
+            "alfa": 0.0,
+            "videos_com_multiplas_anotacoes": 1,
+            "anotacoes_consideradas": 1,
+            "videos_com_discordancia": [
+                {
+                    "video_id": str(df_anot.loc[0, "video_id"]),
+                    "url": str(df_anot.loc[0, "url"]),
+                    "target": str(df_anot.loc[0, "target"]),
+                    "anotacoes": ["A Favor"],
+                    "discordancia_ordinal": 1.0,
+                }
+            ],
+        },
+        results_df=df_anot,
+    )
+    assert opcao_externa in html_dash
+    assert "vote-meta-pill" in html_dash

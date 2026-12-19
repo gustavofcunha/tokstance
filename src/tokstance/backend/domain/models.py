@@ -85,6 +85,7 @@ OPCOES_MODALIDADE_MIDIA = (
     "Áudio/transcrição do vídeo",
     "Descrição do vídeo",
     "Elementos visuais",
+    "Precisei pesquisar sobre o contexto em fontes externas",
     "Nenhum dos anteriores",
 )
 

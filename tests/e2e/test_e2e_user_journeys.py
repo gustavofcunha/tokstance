@@ -876,6 +876,7 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
         "Áudio/transcrição do vídeo",
         "Descrição do vídeo",
         "Elementos visuais",
+        "Precisei pesquisar sobre o contexto em fontes externas",
         "Nenhum dos anteriores",
     ):
         assert alternativa in texto_controles
@@ -959,6 +960,7 @@ def test_e2e_segunda_pergunta_modalidade_e_pulo_nao_sei(
     pagina_navegador.wait_for_selector(".multimodal-insights-section", timeout=10000)
     texto_multimodal = pagina_navegador.locator(".multimodal-insights-section").inner_text()
     assert "Modalidade de mídia que mais influenciou" in texto_multimodal
+    assert "Precisei pesquisar sobre o contexto em fontes externas" in texto_multimodal
     assert "Como o posicionamento é expresso" in texto_multimodal
     assert "Modalidade Influente × Forma de Expressão" in texto_multimodal
 
@@ -977,6 +979,7 @@ def test_e2e_personalizacao_perguntas_no_wizard_e_rotulacao(
 
     #assert padrao carrega Pergunta 2 e Pergunta 3 padronizadas
     assert "Qual a modalidade de mídia que MAIS influenciou a classificação?" in pagina_navegador.get_by_label("Enunciado da Pergunta 2").input_value()
+    assert "Precisei pesquisar sobre o contexto em fontes externas" in pagina_navegador.get_by_label("Opções da Pergunta 2 (uma por linha)").input_value()
     assert "Vídeo neutro ou sem posicionamento claro" in pagina_navegador.get_by_label("Opções da Pergunta 3 (uma por linha)").input_value()
 
     #act remove Pergunta 3 e adiciona nova pergunta customizada no lugar
@@ -1006,11 +1009,12 @@ def test_e2e_personalizacao_perguntas_no_wizard_e_rotulacao(
     pagina_navegador.locator(".annotation-controls label", has_text="A Favor").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
     controles.get_by_text("Pergunta 2/3").wait_for(timeout=10000)
-    pagina_navegador.locator(".annotation-controls label", has_text="Elementos visuais").click()
+    pagina_navegador.locator(".annotation-controls label", has_text="Precisei pesquisar sobre o contexto em fontes externas").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()
 
-    #assert 3a pergunta exibe o enunciado e opcoes personalizados
+    #assert 3a pergunta exibe o enunciado e opcoes personalizados e P2 recolhida acima
     controles.get_by_text("Pergunta 3/3").wait_for(timeout=10000)
+    assert "Precisei pesquisar sobre o contexto em fontes externas" in pagina_navegador.locator(".step-review-stack").first.inner_text()
     controles.get_by_text("Qual emoção predomina neste vídeo?").wait_for(timeout=10000)
     pagina_navegador.locator(".annotation-controls label", has_text="Alegria").click()
     pagina_navegador.get_by_role("button", name="Salvar Resposta e Avançar").click()

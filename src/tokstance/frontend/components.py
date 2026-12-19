@@ -588,9 +588,9 @@ def renderizar_analise_modalidade_expressao_html(
 
     df = _garantir_dataframe(results)
     paletas = [
-        ["#9c0014", "#176b87", "#b56b00", "#4f6f52", "#626b73"],
-        ["#176b87", "#b56b00", "#9c0014", "#704c8a", "#626b73"],
-        ["#4f6f52", "#176b87", "#9c0014", "#b56b00", "#704c8a"],
+        ["#9c0014", "#176b87", "#b56b00", "#4f6f52", "#704c8a", "#626b73"],
+        ["#176b87", "#b56b00", "#9c0014", "#704c8a", "#4f6f52", "#626b73"],
+        ["#4f6f52", "#176b87", "#9c0014", "#b56b00", "#704c8a", "#626b73"],
     ]
 
     if df.empty:
@@ -652,7 +652,7 @@ def renderizar_analise_modalidade_expressao_html(
         if chave == "modalidade_influente":
             eyebrow = f"Análise multimodal · Pergunta {num_p}"
             titulo_card = "Modalidade de mídia que mais influenciou"
-            descricao_card = "Identifica qual canal (texto na tela, áudio/transcrição, descrição ou visual) tem maior peso na decisão dos anotadores."
+            descricao_card = "Identifica qual canal (texto na tela, áudio/transcrição, descrição, visual ou pesquisa em fontes externas) tem maior peso na decisão dos anotadores."
             card_cls = "dashboard-card multimodal-card"
         elif chave == "forma_expressao":
             eyebrow = f"Análise pragmática · Pergunta {num_p}"
